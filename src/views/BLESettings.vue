@@ -55,7 +55,7 @@
           <ion-label>{{ localize('@startupRecoveryTitle') }}</ion-label>
         </ion-item>
         <ion-item
-          :button="developerModeAvailable"
+          button
           :detail="false"
           @click="registerVersionTap"
         >
@@ -95,7 +95,6 @@ const { currentLanguage, changeLanguage } = useLanguage();
 const { themeMode, setThemeMode } = useTheme();
 const { confirmationEnabled, setConfirmationEnabled } = useSessionExitConfirmation();
 const {
-  developerModeAvailable,
   developerModeEnabled,
   toggleDeveloperMode,
 } = useDeveloperMode();
@@ -109,8 +108,6 @@ const localize = (key: string): string => {
 };
 
 function registerVersionTap() {
-  if (!developerModeAvailable) return;
-
   versionTapCount += 1;
   if (versionTapResetTimer) clearTimeout(versionTapResetTimer);
 

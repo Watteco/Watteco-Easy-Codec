@@ -282,6 +282,7 @@
         Wake log<span v-if="ble.wakingSensor.value">…</span>
       </ion-button>
       <ion-button
+        v-if="internalToolsBuild && internalToolsEnabled"
         size="small"
         fill="solid"
         color="medium"
@@ -292,6 +293,7 @@
         {{ localize('@bleAddSimulatedSensor') }}
       </ion-button>
       <ion-button
+        v-if="internalToolsBuild && internalToolsEnabled"
         size="small"
         fill="solid"
         color="medium"
@@ -301,7 +303,7 @@
         <ion-icon slot="start" :icon="key" />
         {{ localize('@bleAddSimulatedKmsSensor') }}
       </ion-button>
-      <ion-button size="small" fill="solid" color="medium" @click="proceed" class="debug-corner-button">
+      <ion-button v-if="internalToolsBuild && internalToolsEnabled" size="small" fill="solid" color="medium" @click="proceed" class="debug-corner-button">
         {{ localize('@bleSkipDev') }}
       </ion-button>
     </div>
@@ -411,7 +413,8 @@ const localize = (key: string) => {
 const ble = useBle();
 const router = useRouter();
 const kmsAccess = useKmsAccess();
-const { developerModeEnabled } = useDeveloperMode();
+const { developerModeEnabled, internalToolsEnabled } = useDeveloperMode();
+const internalToolsBuild = __INTERNAL_TOOLS_BUILD__;
 const logoSrc = `${import.meta.env.BASE_URL}img/icon.png`;
 const connecting = ref(false);
 const connectingDeviceId = ref('');
@@ -431,6 +434,9 @@ type DisplayDevice = DeviceLike & { isSimulated?: boolean };
 
 const simulatedDevices = ref<DisplayDevice[]>([]);
 const nextSimulatedSensorNumber = ref(123456);
+watch(internalToolsEnabled, enabled => {
+  if (!enabled) simulatedDevices.value = [];
+});
 const displayedDevices = computed<DisplayDevice[]>(() => {
   // BBS devices belong exclusively to the Startup and recovery workflow.
   const realDevices = ble.devices.value.filter(device => !device.isSpecialMode);
@@ -476,7 +482,7 @@ onMounted(async () => {
 });
 
 function addSimulatedSensor(withKmsAccess: boolean) {
-  if (!developerModeEnabled.value) return;
+  if (!__INTERNAL_TOOLS_BUILD__ || !internalToolsEnabled.value) return;
 
   let name = `WS5F${nextSimulatedSensorNumber.value}`;
   while (displayedDevices.value.some(device => device.name === name)) {
@@ -598,7 +604,9 @@ async function onDeviceSelect(dev: DisplayDevice) {
   if (dev.isSpecialMode) return;
 
   if (dev.isSimulated) {
+    if (!internalToolsEnabled.value) return;
     await ble.cancelScan();
+    if (!internalToolsEnabled.value) return;
     ble.setProductReference(dev.productReference);
     proceed();
     return;
@@ -628,6 +636,7 @@ async function cancelConnection() {
 }
 
 function proceed() {
+  if (!__INTERNAL_TOOLS_BUILD__ || !internalToolsEnabled.value) return;
   router.replace('/sensor-data');
 }
 

@@ -1,6 +1,4 @@
-import { computed, ref, shallowRef, watch, onUnmounted, toValue } from 'vue';
-import type { MaybeRef } from 'vue';
-import { alertController } from '@ionic/vue';
+import { ref, watch, onUnmounted } from 'vue';
 import {
   startDebugSubscriptions as startBleDebugSubscriptions,
   stopDebugSubscriptions as stopBleDebugSubscriptions,
@@ -24,55 +22,22 @@ import {
   readProductId as readProductIdFromBle,
 } from '@/utils/BLE/configReader';
 import { OsaKeyStore } from '@/plugins/osaKeyStore';
-import {
-  updateDebugDevEuiFromDeviceName,
-  useBleDebugCredentials,
-} from '@/composables/useBleDebugCredentials';
 import { runFirmwareUpdateProbe } from '@/utils/BLE/firmwareUpdateProbe';
-import {
-  dryRunFirmwareImage,
-  formatFirmwareDryRun,
-  type FirmwareDryRunResult,
-} from '@/utils/BLE/firmwareImage';
-import {
-  runFirmwareUpdateTransfer,
-  type FirmwareUpdateProgress,
-} from '@/utils/BLE/firmwareUpdateTransfer';
+import { useDeveloperMode } from '@/composables/useDeveloperMode';
+import { useFirmwareUpdate } from '@/composables/useFirmwareUpdate';
 import { writeFirmwareDiagnosticLine } from '@/utils/BLE/firmwareUpdateDiagnostics';
-import {
-  clearFirmwareRecoveryDevice,
-  loadFirmwareRecoveryDevice,
-  saveFirmwareRecoveryDevice,
-  type FirmwareRecoveryDevice,
-} from '@/utils/BLE/firmwareUpdateRecovery';
+import { getDeviceDevEui, SHARED_OTA_APP_KEY_HEX } from '@/utils/BLE/operationCredentials';
+import type { useBle } from '@/composables/useBle';
 
-type UseBleDebugOptions = {
-  enabled: MaybeRef<boolean>;
-};
-
-export { updateDebugDevEuiFromDeviceName, useBleDebugCredentials } from '@/composables/useBleDebugCredentials';
-
-const { debugOtaAppKeyHex, debugDevEuiHex } = useBleDebugCredentials();
-
-export function useBleDebug(ble: any, options: UseBleDebugOptions) {
-  const isEnabled = () => toValue(options.enabled);
+export function useBleDebug(ble: ReturnType<typeof useBle>) {
+  const { internalToolsEnabled } = useDeveloperMode();
+  const isEnabled = () => internalToolsEnabled.value;
   const debugVisible = ref(false);
   const debugLogs = ref<string[]>([]);
   const debugSubscribed = ref(false);
   const otaProbeRunning = ref(false);
-  const firmwareFile = ref<File | null>(null);
-  const firmwareMetadataFile = ref<File | null>(null);
-  const firmwareDryRunRunning = ref(false);
-  const firmwareDryRunResult = shallowRef<FirmwareDryRunResult | null>(null);
-  const firmwareUpdateRunning = ref(false);
-  const firmwareUpdateProgress = ref('');
-  const firmwareUpdateError = ref('');
-  const firmwareUpdateStatus = shallowRef<FirmwareUpdateProgress | null>(null);
-  const firmwareTransferRateBps = ref(0);
-  const firmwareRecoveryDevice = ref<FirmwareRecoveryDevice | null>(loadFirmwareRecoveryDevice());
-  if (!debugDevEuiHex.value && firmwareRecoveryDevice.value?.devEuiHex) {
-    debugDevEuiHex.value = firmwareRecoveryDevice.value.devEuiHex;
-  }
+  const debugOtaAppKeyHex = ref(SHARED_OTA_APP_KEY_HEX);
+  const debugDevEuiHex = ref('');
   const lastMirroredBleEvent = ref<string>('');
   const debugSubscriptionTargets = ref<BleSubscriptionTarget[]>([]);
 
@@ -83,11 +48,6 @@ export function useBleDebug(ble: any, options: UseBleDebugOptions) {
   const pushDebugLog = (line: string) => {
     debugLogs.value.unshift(line);
     if (debugLogs.value.length > 200) debugLogs.value.pop();
-    const belongsToFirmwareWorkflow = /^\[(?:FW dry-run|FW update|OTA probe)\]/.test(line)
-      || otaProbeRunning.value
-      || firmwareDryRunRunning.value
-      || firmwareUpdateRunning.value;
-    if (belongsToFirmwareWorkflow) writeFirmwareDiagnosticLine(line);
   };
 
   async function startDebugSubscriptions() {
@@ -132,7 +92,7 @@ export function useBleDebug(ble: any, options: UseBleDebugOptions) {
   }
 
   async function writeToFe61() {
-    if (!ble.connectedDevice.value) return;
+    if (!isEnabled() || !ble.connectedDevice.value) return;
     const bytes = parseHexToUint8Array(debugHex.value);
     if (!bytes) {
       pushDebugLog('Invalid hex');
@@ -142,7 +102,7 @@ export function useBleDebug(ble: any, options: UseBleDebugOptions) {
   }
 
   async function writeToFe62() {
-    if (!ble.connectedDevice.value) return;
+    if (!isEnabled() || !ble.connectedDevice.value) return;
     const bytes = parseHexToUint8Array(debugHex.value);
     if (!bytes) {
       pushDebugLog('Invalid hex');
@@ -152,7 +112,7 @@ export function useBleDebug(ble: any, options: UseBleDebugOptions) {
   }
 
   async function writeToFf01() {
-    if (!ble.connectedDevice.value) return;
+    if (!isEnabled() || !ble.connectedDevice.value) return;
     const bytes = parseHexToUint8Array(debugHex.value);
     if (!bytes) {
       pushDebugLog('Invalid hex');
@@ -162,7 +122,7 @@ export function useBleDebug(ble: any, options: UseBleDebugOptions) {
   }
 
   async function writeToFf02() {
-    if (!ble.connectedDevice.value) return;
+    if (!isEnabled() || !ble.connectedDevice.value) return;
     const bytes = parseHexToUint8Array(debugHex.value);
     if (!bytes) {
       pushDebugLog('Invalid hex');
@@ -172,7 +132,7 @@ export function useBleDebug(ble: any, options: UseBleDebugOptions) {
   }
 
   async function writeToLoraLinkTest() {
-    if (!ble.connectedDevice.value) return;
+    if (!isEnabled() || !ble.connectedDevice.value) return;
     const bytes = parseHexToUint8Array(debugHex.value);
     if (!bytes) {
       pushDebugLog('Invalid hex');
@@ -189,22 +149,22 @@ export function useBleDebug(ble: any, options: UseBleDebugOptions) {
   }
 
   async function readFe61() {
-    if (!ble.connectedDevice.value) return;
+    if (!isEnabled() || !ble.connectedDevice.value) return;
     await readCharacteristicByShort(ble.connectedDevice.value.deviceId, 'fe61', pushDebugLog);
   }
 
   async function readFf01() {
-    if (!ble.connectedDevice.value) return;
+    if (!isEnabled() || !ble.connectedDevice.value) return;
     await readCharacteristicInServiceByShort(ble.connectedDevice.value.deviceId, 'ff00', 'ff01', pushDebugLog);
   }
 
   async function readFe21InFe20() {
-    if (!ble.connectedDevice.value) return;
+    if (!isEnabled() || !ble.connectedDevice.value) return;
     await readOsaChallenge(ble.connectedDevice.value.deviceId, pushDebugLog);
   }
 
   async function readLoraLinkInfo() {
-    if (!ble.connectedDevice.value) return;
+    if (!isEnabled() || !ble.connectedDevice.value) return;
     try {
       await inspectLoraLinkCharacteristics(ble.connectedDevice.value.deviceId, pushDebugLog);
     } catch (error: any) {
@@ -213,7 +173,7 @@ export function useBleDebug(ble: any, options: UseBleDebugOptions) {
   }
 
   async function readConfigurationBlob() {
-    if (!ble.connectedDevice.value) return;
+    if (!isEnabled() || !ble.connectedDevice.value) return;
     pushDebugLog('Reading configuration BLOB…');
     try {
       const result = await downloadConfigurationBlob(ble.connectedDevice.value.deviceId, pushDebugLog);
@@ -228,22 +188,23 @@ export function useBleDebug(ble: any, options: UseBleDebugOptions) {
   }
 
   async function runOsaChallengeFe20() {
-    if (!ble.connectedDevice.value) return;
+    if (!isEnabled() || !ble.connectedDevice.value) return;
     return runOsaChallenge(
       ble.connectedDevice.value.deviceId,
       debugOtaAppKeyHex.value,
       debugDevEuiHex.value,
-      pushDebugLog
+      pushDebugLog,
+      true,
     );
   }
 
   async function readFe62() {
-    if (!ble.connectedDevice.value) return;
+    if (!isEnabled() || !ble.connectedDevice.value) return;
     await readCharacteristicByShort(ble.connectedDevice.value.deviceId, 'fe62', pushDebugLog);
   }
 
   async function dumpServices() {
-    if (!ble.connectedDevice.value) return;
+    if (!isEnabled() || !ble.connectedDevice.value) return;
     try {
       await dumpBleServices(ble.connectedDevice.value.deviceId, pushDebugLog);
     } catch (error: any) {
@@ -252,7 +213,7 @@ export function useBleDebug(ble: any, options: UseBleDebugOptions) {
   }
 
   async function dumpServicesOnly() {
-    if (!ble.connectedDevice.value) return;
+    if (!isEnabled() || !ble.connectedDevice.value) return;
     try {
       await dumpBleServicesOnly(ble.connectedDevice.value.deviceId, pushDebugLog);
     } catch (error: any) {
@@ -261,7 +222,7 @@ export function useBleDebug(ble: any, options: UseBleDebugOptions) {
   }
 
   async function autoFetchModelFirmware() {
-    if (!ble.connectedDevice.value) {
+    if (!isEnabled() || !ble.connectedDevice.value) {
       pushDebugLog('Not connected');
       return;
     }
@@ -275,16 +236,16 @@ export function useBleDebug(ble: any, options: UseBleDebugOptions) {
   }
 
   async function readProductId() {
-    if (!ble.connectedDevice.value) return;
+    if (!isEnabled() || !ble.connectedDevice.value) return;
     await readProductIdFromBle(ble.connectedDevice.value.deviceId, pushDebugLog);
   }
 
   async function runStoredOsaChallengeFe20() {
-    if (!ble.connectedDevice.value) return;
+    if (!isEnabled() || !ble.connectedDevice.value) return;
     try {
       const stored = await OsaKeyStore.get({ devEui: debugDevEuiHex.value });
       pushDebugLog(`[OSA store] Using valid stored key for ${stored.devEui}; key hidden`);
-      return await runOsaChallenge(ble.connectedDevice.value.deviceId, stored.keyHex, stored.devEui, pushDebugLog);
+      return await runOsaChallenge(ble.connectedDevice.value.deviceId, stored.keyHex, stored.devEui, pushDebugLog, true);
     } catch (error: any) {
       pushDebugLog(`[OSA store] Authentication unavailable - ${error?.message ?? error}`);
       return false;
@@ -292,6 +253,7 @@ export function useBleDebug(ble: any, options: UseBleDebugOptions) {
   }
 
   async function testSecureOsaStorage() {
+    if (!isEnabled()) return;
     pushDebugLog('[OSA store] Starting persistent write/read/reuse test…');
     try {
       const devEui = debugDevEuiHex.value;
@@ -308,6 +270,7 @@ export function useBleDebug(ble: any, options: UseBleDebugOptions) {
   }
 
   async function readStoredOsaKey() {
+    if (!isEnabled()) return;
     try {
       const stored = await OsaKeyStore.get({ devEui: debugDevEuiHex.value });
       debugOtaAppKeyHex.value = stored.keyHex;
@@ -316,6 +279,7 @@ export function useBleDebug(ble: any, options: UseBleDebugOptions) {
   }
 
   async function deleteStoredOsaKey() {
+    if (!isEnabled()) return;
     try {
       const result = await OsaKeyStore.delete({ devEui: debugDevEuiHex.value });
       pushDebugLog(`[OSA store] ${result.deleted ? 'Key deleted' : 'No key found'} for ${result.devEui}`);
@@ -323,17 +287,33 @@ export function useBleDebug(ble: any, options: UseBleDebugOptions) {
   }
 
   async function purgeExpiredOsaKeys() {
+    if (!isEnabled()) return;
     try {
       const result = await OsaKeyStore.purgeExpired();
       pushDebugLog(`[OSA store] Purged ${result.purged ?? 0} expired/invalid record(s)`);
     } catch (error: any) { pushDebugLog(`[OSA store] Purge failed - ${error?.message ?? error}`); }
   }
 
+  const firmware = useFirmwareUpdate(ble, {
+    isEnabled,
+    getCredentials: device => ({
+      osaKeyHex: debugOtaAppKeyHex.value,
+      devEuiHex: debugDevEuiHex.value || getDeviceDevEui(device),
+    }),
+    stopDebugSubscriptions,
+    onLog: pushDebugLog,
+  });
+
+  function logOtaProbe(line: string) {
+    pushDebugLog(line);
+    writeFirmwareDiagnosticLine(line);
+  }
+
   async function probeOtaLoader() {
     if (!isEnabled() || otaProbeRunning.value) return;
     const device = ble.connectedDevice.value;
     if (!ble.connected.value || !device?.deviceId || !device.name) {
-      pushDebugLog('[OTA probe] A named application device must be connected');
+      logOtaProbe('[OTA probe] A named application device must be connected');
       return;
     }
 
@@ -345,203 +325,14 @@ export function useBleDebug(ble: any, options: UseBleDebugOptions) {
         applicationName: device.name,
         osaKeyHex: debugOtaAppKeyHex.value,
         devEuiHex: debugDevEuiHex.value,
-        onLog: pushDebugLog,
+        onLog: logOtaProbe,
         expectApplicationRestart: ble.expectDeviceRestart,
         cancelExpectedApplicationRestart: ble.cancelExpectedDeviceRestart,
       });
     } catch (error: any) {
-      pushDebugLog(`[OTA probe] FAIL: ${error?.message ?? error}`);
+      logOtaProbe(`[OTA probe] FAIL: ${error?.message ?? error}`);
     } finally {
       otaProbeRunning.value = false;
-    }
-  }
-
-  function selectFirmwareFile(file: File | null) {
-    firmwareFile.value = file;
-    firmwareDryRunResult.value = null;
-    firmwareUpdateProgress.value = '';
-    firmwareUpdateError.value = '';
-    firmwareUpdateStatus.value = null;
-    firmwareTransferRateBps.value = 0;
-    if (file) pushDebugLog(`[FW dry-run] Selected firmware: ${file.name}`);
-  }
-
-  function selectFirmwareMetadataFile(file: File | null) {
-    firmwareMetadataFile.value = file;
-    firmwareDryRunResult.value = null;
-    firmwareUpdateProgress.value = '';
-    firmwareUpdateError.value = '';
-    firmwareUpdateStatus.value = null;
-    firmwareTransferRateBps.value = 0;
-    pushDebugLog(file
-      ? `[FW dry-run] Selected metadata: ${file.name}`
-      : '[FW dry-run] Metadata cleared');
-  }
-
-  async function runFirmwareDryRun() {
-    if (!isEnabled() || firmwareDryRunRunning.value) return;
-    const selectedFirmware = firmwareFile.value;
-    if (!selectedFirmware) {
-      pushDebugLog('[FW dry-run] Select a .bin, .hex, or .ihex firmware first');
-      return;
-    }
-
-    firmwareDryRunRunning.value = true;
-    try {
-      const raw = new Uint8Array(await selectedFirmware.arrayBuffer());
-      const metadataText = firmwareMetadataFile.value
-        ? await firmwareMetadataFile.value.text()
-        : undefined;
-      const result = await dryRunFirmwareImage(selectedFirmware.name, raw, metadataText);
-      firmwareDryRunResult.value = result;
-      for (const line of formatFirmwareDryRun(result).reverse()) pushDebugLog(line);
-    } catch (error: any) {
-      firmwareDryRunResult.value = null;
-      pushDebugLog(`[FW dry-run] FAIL: ${error?.message ?? error}`);
-    } finally {
-      firmwareDryRunRunning.value = false;
-    }
-  }
-
-  function formatUpdateProgress(progress: FirmwareUpdateProgress): string {
-    if (progress.phase === 'transfer') {
-      return `${progress.percent}% (${progress.transferred}/${progress.total} bytes)`;
-    }
-    return progress.phase;
-  }
-
-  async function confirmDestructiveFirmwareUpdate(result: FirmwareDryRunResult): Promise<boolean> {
-    const alert = await alertController.create({
-      header: 'Start firmware update?',
-      message: [
-        `Profile: ${result.layout.systemProfile}`,
-        `Firmware: ${result.image.fileName}`,
-        `Transfer: ${result.image.transferSize} bytes`,
-        `Protected mask: 0x${result.image.protectedMask.toString(16).padStart(2, '0').toUpperCase()}`,
-        '',
-        'PREPARE will erase Flash. There is no rollback. Keep the app open and the sensor powered.',
-      ].join('<br>'),
-      backdropDismiss: false,
-      buttons: [
-        { text: 'Cancel', role: 'cancel' },
-        { text: 'Start update', role: 'destructive' },
-      ],
-    });
-    await alert.present();
-    const resultEvent = await alert.onDidDismiss();
-    return resultEvent.role === 'destructive';
-  }
-
-  async function startFirmwareUpdate() {
-    if (!isEnabled() || firmwareUpdateRunning.value) return;
-    const selectedFirmware = firmwareFile.value;
-    const rememberedDevice = ble.connectedDevice.value
-      ?? (firmwareRecoveryDevice.value?.loaderDeviceId
-        ? firmwareRecoveryDevice.value
-        : ble.lastConnectedDevice.value ?? firmwareRecoveryDevice.value);
-    if (!selectedFirmware || !rememberedDevice?.deviceId || !rememberedDevice.name) {
-      const message = 'A firmware and a known application device are required';
-      firmwareUpdateError.value = message;
-      pushDebugLog(`[FW update] ${message}`);
-      return;
-    }
-
-    firmwareUpdateRunning.value = true;
-    firmwareUpdateProgress.value = 'validating';
-    firmwareUpdateError.value = '';
-    firmwareUpdateStatus.value = null;
-    firmwareTransferRateBps.value = 0;
-    let transferStartedAt: number | undefined;
-    let screenWakeLock: { release(): Promise<void> } | undefined;
-    try {
-      const raw = new Uint8Array(await selectedFirmware.arrayBuffer());
-      const metadataText = firmwareMetadataFile.value
-        ? await firmwareMetadataFile.value.text()
-        : undefined;
-      const result = await dryRunFirmwareImage(selectedFirmware.name, raw, metadataText);
-      firmwareDryRunResult.value = result;
-      if (!result.metadataVerified) {
-        throw new Error('A verified .sha256.json sidecar is mandatory for a real update');
-      }
-      if (!await confirmDestructiveFirmwareUpdate(result)) {
-        firmwareUpdateProgress.value = 'canceled';
-        pushDebugLog('[FW update] Canceled before reboot; Flash was not modified');
-        return;
-      }
-
-      const selectedLoader = firmwareRecoveryDevice.value?.deviceId === rememberedDevice.deviceId
-        ? firmwareRecoveryDevice.value
-        : null;
-      firmwareRecoveryDevice.value = {
-        deviceId: rememberedDevice.deviceId,
-        name: rememberedDevice.name,
-        devEuiHex: debugDevEuiHex.value,
-        ...(selectedLoader
-          ? {
-            loaderDeviceId: selectedLoader.loaderDeviceId,
-            loaderName: selectedLoader.loaderName,
-          }
-          : {}),
-      };
-      saveFirmwareRecoveryDevice(firmwareRecoveryDevice.value);
-
-      try {
-        const wakeLock = (navigator as Navigator & {
-          wakeLock?: { request(type: 'screen'): Promise<{ release(): Promise<void> }> };
-        }).wakeLock;
-        screenWakeLock = await wakeLock?.request('screen');
-        if (screenWakeLock) pushDebugLog('[FW update] Screen wake lock acquired');
-      } catch {
-        pushDebugLog('[FW update] Screen wake lock unavailable; keep the app visible');
-      }
-
-      if (ble.connected.value) await stopDebugSubscriptions();
-      await runFirmwareUpdateTransfer({
-        applicationDeviceId: rememberedDevice.deviceId,
-        applicationName: rememberedDevice.name,
-        applicationConnected: ble.connected.value && ble.connectedDevice.value?.deviceId === rememberedDevice.deviceId,
-        osaKeyHex: debugOtaAppKeyHex.value,
-        devEuiHex: debugDevEuiHex.value,
-        image: result.image,
-        loaderDevice: firmwareRecoveryDevice.value?.loaderDeviceId
-          ? {
-            deviceId: firmwareRecoveryDevice.value.loaderDeviceId,
-            name: firmwareRecoveryDevice.value.loaderName,
-          }
-          : undefined,
-        onLog: pushDebugLog,
-        onProgress: progress => {
-          firmwareUpdateStatus.value = progress;
-          if (progress.phase === 'transfer') {
-            if (progress.transferred === 0 || transferStartedAt === undefined) {
-              transferStartedAt = performance.now();
-              firmwareTransferRateBps.value = 0;
-            } else {
-              const elapsedSeconds = (performance.now() - transferStartedAt) / 1000;
-              firmwareTransferRateBps.value = elapsedSeconds > 0
-                ? progress.transferred / elapsedSeconds
-                : 0;
-            }
-          }
-          firmwareUpdateProgress.value = formatUpdateProgress(progress);
-        },
-        reconnectApplication: async () => {
-          const reconnected = await ble.reconnectToLastDevice();
-          if (reconnected) await stopDebugSubscriptions();
-          return reconnected;
-        },
-        expectApplicationRestart: ble.expectDeviceRestart,
-        cancelExpectedApplicationRestart: ble.cancelExpectedDeviceRestart,
-      });
-      clearFirmwareRecoveryDevice();
-      firmwareRecoveryDevice.value = null;
-    } catch (error: any) {
-      firmwareUpdateError.value = error?.message ?? String(error);
-      pushDebugLog(`[FW update] FAIL: ${firmwareUpdateError.value}`);
-      pushDebugLog('[FW update] If PREPARE was accepted, keep the same firmware selected and press Start update again to resume the active loader');
-    } finally {
-      try { await screenWakeLock?.release(); } catch { /* already released */ }
-      firmwareUpdateRunning.value = false;
     }
   }
 
@@ -566,10 +357,11 @@ export function useBleDebug(ble: any, options: UseBleDebugOptions) {
   );
 
   watch(
-    () => ble.connectedDevice.value?.name,
-    (deviceName) => {
-      if (!updateDebugDevEuiFromDeviceName(deviceName)) return;
-      pushDebugLog(`[OSA] DevEUI inferred from ${deviceName}: ${debugDevEuiHex.value}`);
+    () => ble.connectedDevice.value,
+    (device) => {
+      debugDevEuiHex.value = device
+        ? getDeviceDevEui(device)
+        : firmware.firmwareRecoveryDevice.value?.devEuiHex ?? '';
     },
     { immediate: true }
   );
@@ -596,18 +388,6 @@ export function useBleDebug(ble: any, options: UseBleDebugOptions) {
     debugLogs,
     debugSubscribed,
     otaProbeRunning,
-    firmwareFileName: computed(() => firmwareFile.value?.name ?? ''),
-    firmwareMetadataFileName: computed(() => firmwareMetadataFile.value?.name ?? ''),
-    firmwareDryRunRunning,
-    firmwareUpdateAvailable: computed(() => (
-      firmwareDryRunResult.value?.metadataVerified === true
-      && Boolean(ble.connectedDevice.value ?? ble.lastConnectedDevice.value ?? firmwareRecoveryDevice.value)
-    )),
-    firmwareUpdateRunning,
-    firmwareUpdateProgress,
-    firmwareUpdateError,
-    firmwareUpdateStatus,
-    firmwareTransferRateBps,
     debugHex,
     debugOtaAppKeyHex,
     debugDevEuiHex,
@@ -639,9 +419,6 @@ export function useBleDebug(ble: any, options: UseBleDebugOptions) {
     deleteStoredOsaKey,
     purgeExpiredOsaKeys,
     probeOtaLoader,
-    selectFirmwareFile,
-    selectFirmwareMetadataFile,
-    runFirmwareDryRun,
-    startFirmwareUpdate,
+    ...firmware,
   };
 }

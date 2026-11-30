@@ -10,14 +10,16 @@ describe('useDeveloperMode', () => {
     const { useDeveloperMode } = await import('./useDeveloperMode');
     const developerMode = useDeveloperMode();
 
-    expect(developerMode.developerModeAvailable).toBe(true);
     expect(developerMode.developerModeEnabled.value).toBe(false);
+    expect(developerMode.internalToolsEnabled.value).toBe(false);
 
     expect(developerMode.toggleDeveloperMode()).toBe(true);
     expect(developerMode.developerModeEnabled.value).toBe(true);
+    expect(developerMode.internalToolsEnabled.value).toBe(__INTERNAL_TOOLS_BUILD__);
 
     expect(developerMode.toggleDeveloperMode()).toBe(false);
     expect(developerMode.developerModeEnabled.value).toBe(false);
+    expect(developerMode.internalToolsEnabled.value).toBe(false);
   });
 
   it('does not restore developer mode from a previous app launch', async () => {

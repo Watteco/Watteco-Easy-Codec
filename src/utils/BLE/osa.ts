@@ -28,7 +28,8 @@ export async function runOsaChallenge(
   deviceId: string,
   otaAppKeyHex: string,
   devEuiHex: string,
-  onLog: (line: string) => void
+  onLog: (line: string) => void,
+  logHandshake = false,
 ): Promise<boolean> {
   const otaAppKey = parseHexToUint8Array(otaAppKeyHex);
   const devEui = parseHexToUint8Array(devEuiHex);
@@ -87,17 +88,17 @@ export async function runOsaChallenge(
       return false;
     }
 
-    onLog(`${new Date().toLocaleTimeString()} [READ OSA/CHALLENGE] ${toSpacedHex(challenge)}`);
+    if (logHandshake) onLog(`${new Date().toLocaleTimeString()} [READ OSA/CHALLENGE] ${toSpacedHex(challenge)}`);
 
     const response = computeOsaResp(otaAppKey, devEui, challenge);
     const data = new DataView(response.buffer, response.byteOffset, response.byteLength);
 
     if (responseChar.props.writeWithoutResponse) {
       await BleClient.writeWithoutResponse(deviceId, responseChar.service, responseChar.characteristic, data);
-      onLog(`${new Date().toLocaleTimeString()} [WRITE-wo OSA/RESPONSE] ${toSpacedHex(response)}`);
+      if (logHandshake) onLog(`${new Date().toLocaleTimeString()} [WRITE-wo OSA/RESPONSE] ${toSpacedHex(response)}`);
     } else if (responseChar.props.write) {
       await BleClient.write(deviceId, responseChar.service, responseChar.characteristic, data);
-      onLog(`${new Date().toLocaleTimeString()} [WRITE OSA/RESPONSE] ${toSpacedHex(response)}`);
+      if (logHandshake) onLog(`${new Date().toLocaleTimeString()} [WRITE OSA/RESPONSE] ${toSpacedHex(response)}`);
     } else {
       onLog('OSA failed: response characteristic is not writable');
       return false;

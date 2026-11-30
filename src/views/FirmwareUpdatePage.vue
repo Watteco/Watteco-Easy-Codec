@@ -125,13 +125,13 @@
               <ion-icon :icon="chevronForwardOutline" aria-hidden="true" />
               {{ localize('@firmwareUpdateLogs') }}
             </span>
-            <span class="update-log__count" :aria-label="logCountLabel">{{ debugLogs.length }}</span>
+            <span class="update-log__count" :aria-label="logCountLabel">{{ updateLogs.length }}</span>
           </summary>
           <div class="update-log__body">
-            <ion-button size="small" fill="clear" @click="clearDebugLogs">Clear</ion-button>
+            <ion-button size="small" fill="clear" @click="clearUpdateLogs">Clear</ion-button>
             <div class="update-log__lines" aria-live="polite">
-              <p v-if="debugLogs.length === 0">{{ localize('@firmwareUpdateNoLogs') }}</p>
-              <code v-for="(line, index) in debugLogs" :key="`${index}:${line}`">{{ line }}</code>
+              <p v-if="updateLogs.length === 0">{{ localize('@firmwareUpdateNoLogs') }}</p>
+              <code v-for="(line, index) in updateLogs" :key="`${index}:${line}`">{{ line }}</code>
             </div>
           </div>
         </details>
@@ -164,25 +164,20 @@ import {
 import axios from 'axios';
 import SensorMobileNavigation from '@/components/sensor/SensorMobileNavigation.vue';
 import { useBle } from '@/composables/useBle';
-import {
-  updateDebugDevEuiFromDeviceName,
-  useBleDebug,
-} from '@/composables/useBleDebug';
+import { useFirmwareUpdate } from '@/composables/useFirmwareUpdate';
 import { useLanguage } from '@/composables/useLanguage';
 import type { LanguageCode, Translations } from '@/types/localization';
-import { loadFirmwareRecoveryDevice } from '@/utils/BLE/firmwareUpdateRecovery';
 import { createBundledTranslations } from '@/utils/localization';
 import enUS from '/localisation/en_US.json?url';
 import frFR from '/localisation/fr_FR.json?url';
 
 const ble = useBle();
 const route = useRoute();
-const enabled = ref(true);
-const recoveryDevice = ref(loadFirmwareRecoveryDevice());
 const { currentLanguage } = useLanguage();
 const languages = ref<Record<LanguageCode, Translations>>(createBundledTranslations());
 const {
-  debugLogs,
+  firmwareRecoveryDevice: recoveryDevice,
+  updateLogs,
   firmwareFileName,
   firmwareMetadataFileName,
   firmwareUpdateRunning,
@@ -190,11 +185,11 @@ const {
   firmwareUpdateError,
   firmwareUpdateStatus,
   firmwareTransferRateBps,
-  clearDebugLogs,
+  clearUpdateLogs,
   selectFirmwareFile,
   selectFirmwareMetadataFile,
   startFirmwareUpdate,
-} = useBleDebug(ble, { enabled });
+} = useFirmwareUpdate(ble);
 
 const targetIsRecoveryLoader = computed(() => (
   Boolean(recoveryDevice.value?.loaderDeviceId) && !ble.connectedDevice.value
@@ -234,8 +229,8 @@ const phaseLabel = computed(() => {
 });
 const logCountLabel = computed(() => (
   currentLanguage.value === 'fr'
-    ? `${debugLogs.value.length} événement${debugLogs.value.length > 1 ? 's' : ''}`
-    : `${debugLogs.value.length} event${debugLogs.value.length === 1 ? '' : 's'}`
+    ? `${updateLogs.value.length} événement${updateLogs.value.length > 1 ? 's' : ''}`
+    : `${updateLogs.value.length} event${updateLogs.value.length === 1 ? '' : 's'}`
 ));
 
 function formatBytes(bytes: number): string {
@@ -270,11 +265,6 @@ onMounted(async () => {
   languages.value.en = enResponse.data;
   languages.value.fr = frResponse.data;
   await ble.initialize();
-  updateDebugDevEuiFromDeviceName(
-    recoveryDevice.value?.loaderName
-    ?? ble.connectedDevice.value?.name
-    ?? recoveryDevice.value?.name,
-  );
 });
 </script>
 

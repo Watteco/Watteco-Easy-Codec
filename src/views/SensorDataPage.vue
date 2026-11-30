@@ -154,16 +154,16 @@
 
     <div v-if="developerModeEnabled" class="debug-corner">
       <div v-show="debugToolsVisible" id="sensor-debug-actions" class="debug-actions">
-        <ion-button size="small" fill="solid" color="medium" @click="openDebugSensorPicker">
+        <ion-button size="small" fill="solid" color="medium" v-if="internalToolsBuild && internalToolsEnabled" @click="openDebugSensorPicker">
           Sensor: {{ ble.productReference.value ?? 'choose' }}
         </ion-button>
-        <ion-button size="small" fill="solid" color="medium" @click="cycleBannerPreview">
+        <ion-button size="small" fill="solid" color="medium" v-if="internalToolsBuild && internalToolsEnabled" @click="cycleBannerPreview">
           Banner: {{ bannerPreviewLabel }}
         </ion-button>
-        <ion-button size="small" fill="solid" color="medium" @click="demoDataEnabled = !demoDataEnabled">
+        <ion-button size="small" fill="solid" color="medium" v-if="internalToolsBuild && internalToolsEnabled" @click="demoDataEnabled = !demoDataEnabled">
           Demo data: {{ demoDataEnabled ? 'on' : 'off' }}
         </ion-button>
-        <ion-button size="small" fill="solid" color="medium" @click="ghostPreviewEnabled = !ghostPreviewEnabled">
+        <ion-button size="small" fill="solid" color="medium" v-if="internalToolsBuild && internalToolsEnabled" @click="ghostPreviewEnabled = !ghostPreviewEnabled">
           Toggle ghost: {{ ghostPreviewEnabled ? 'on' : 'off' }}
         </ion-button>
         <ion-button size="small" fill="solid" color="medium" @click="openBleMeasurementLog">
@@ -174,11 +174,12 @@
           fill="solid"
           color="medium"
           :disabled="pollingAllMeasurements || !ble.connected.value"
+          v-if="internalToolsBuild && internalToolsEnabled"
           @click="pollAllMeasurements"
         >
           {{ pollingAllMeasurements ? 'Polling BLE values…' : 'Poll all BLE values' }}
         </ion-button>
-        <ion-button size="small" fill="solid" color="medium" @click="ble.clearMeasurementHistory">
+        <ion-button size="small" fill="solid" color="medium" v-if="internalToolsBuild && internalToolsEnabled" @click="clearAllHistories">
           Clear all histories
         </ion-button>
       </div>
@@ -227,7 +228,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import axios from 'axios';
 import {
@@ -239,7 +240,7 @@ import {
   onIonViewDidEnter,
 } from '@ionic/vue';
 import { useBle } from '@/composables/useBle';
-import { useBleDebugCredentials, updateDebugDevEuiFromDeviceName } from '@/composables/useBleDebug';
+import { getDeviceDevEui, SHARED_OTA_APP_KEY_HEX } from '@/utils/BLE/operationCredentials';
 import { useLanguage } from '@/composables/useLanguage';
 import { useDeveloperMode } from '@/composables/useDeveloperMode';
 import { useTheme } from '@/composables/useTheme';
@@ -265,8 +266,8 @@ import frFR from '/localisation/fr_FR.json?url';
 
 const router = useRouter();
 const ble = useBle();
-const { debugOtaAppKeyHex, debugDevEuiHex } = useBleDebugCredentials();
-const { developerModeEnabled } = useDeveloperMode();
+const { developerModeEnabled, internalToolsEnabled } = useDeveloperMode();
+const internalToolsBuild = __INTERNAL_TOOLS_BUILD__;
 const { isDarkMode } = useTheme();
 const { currentLanguage } = useLanguage();
 const languages = ref<Record<LanguageCode, Translations>>(createBundledTranslations());
@@ -334,15 +335,15 @@ const createDemoHistory = (values: number[]): HistoryPoint[] => values.map((valu
   timestamp: demoEndTimestamp - (values.length - index - 1) * 5 * 60 * 1000,
   value,
 }));
-const demoTemperatureHistory = createDemoHistory([
+const demoTemperatureHistory = __INTERNAL_TOOLS_BUILD__ ? createDemoHistory([
   20.4, 20.8, 21.1, 21.7, 22.3, 22.1, 22.8, 23.2, 22.9, 23.5, 23.1, 22.7,
-]);
-const demoHumidityHistory = createDemoHistory([
+]) : [];
+const demoHumidityHistory = __INTERNAL_TOOLS_BUILD__ ? createDemoHistory([
   48.2, 49.1, 50.4, 49.8, 51.2, 52.6, 51.9, 50.7, 49.9, 50.5, 51.1, 50.8,
-]);
-const demoBatteryHistory = createDemoHistory([
+]) : [];
+const demoBatteryHistory = __INTERNAL_TOOLS_BUILD__ ? createDemoHistory([
   96, 95, 95, 94, 93, 92, 91, 91, 90, 89, 88, 87,
-]);
+]) : [];
 const getDemoCounterValue = (measId: number): number => 1248 + ((measId - 54) * 137);
 const createDemoCounterHistory = (measId: number): HistoryPoint[] => {
   const currentValue = getDemoCounterValue(measId);
@@ -485,6 +486,12 @@ type BannerPreview = 'actual' | BannerState;
 
 const bannerPreviewStates: BannerPreview[] = ['actual', 'connected', 'reconnect', 'choose'];
 const bannerPreviewIndex = ref(0);
+watch(internalToolsEnabled, enabled => {
+  if (enabled) return;
+  demoDataEnabled.value = false;
+  ghostPreviewEnabled.value = false;
+  bannerPreviewIndex.value = 0;
+});
 const bannerPreview = computed(() => bannerPreviewStates[bannerPreviewIndex.value]);
 const actualBannerState = computed<BannerState>(() => {
   if (ghostPreviewEnabled.value || ble.connectionPhase.value === 'discovering') return 'loading';
@@ -512,6 +519,7 @@ const bannerPreviewLabel = computed(() => ({
 }[bannerPreview.value]));
 
 const openDebugSensorPicker = async () => {
+  if (!__INTERNAL_TOOLS_BUILD__ || !internalToolsEnabled.value) return;
   const alert = await alertController.create({
     header: 'Choose a debug sensor',
     inputs: getAvailableProductChoices().map(product => ({
@@ -525,7 +533,7 @@ const openDebugSensorPicker = async () => {
       {
         text: 'Choose',
         handler: (reference: string) => {
-          ble.setProductReference(reference);
+          if (internalToolsEnabled.value) ble.setProductReference(reference);
         },
       },
     ],
@@ -627,13 +635,11 @@ const updateCounter = async (measurementId: string, endpoint: number | null, val
   };
   try {
     const device = ble.connectedDevice.value;
-    if (device?.devEui) debugDevEuiHex.value = device.devEui;
-    else updateDebugDevEuiFromDeviceName(device?.name);
     await ble.setCounterValue(
       endpoint,
       value,
-      debugOtaAppKeyHex.value,
-      debugDevEuiHex.value,
+      SHARED_OTA_APP_KEY_HEX,
+      getDeviceDevEui(device),
     );
     counterUpdateStates.value = {
       ...counterUpdateStates.value,
@@ -656,7 +662,12 @@ const updateCounter = async (measurementId: string, endpoint: number | null, val
   }
 };
 
+function clearAllHistories() {
+  if (__INTERNAL_TOOLS_BUILD__ && internalToolsEnabled.value) ble.clearMeasurementHistory();
+}
+
 const pollAllMeasurements = async () => {
+  if (!__INTERNAL_TOOLS_BUILD__ || !internalToolsEnabled.value) return;
   if (pollingAllMeasurements.value) return;
   pollingAllMeasurements.value = true;
   try {

@@ -1648,7 +1648,7 @@
                         : localize('@bleWriteDefaultConfig') }}
               </ion-button>
               <ion-checkbox
-                v-if="developerModeEnabled"
+                v-if="internalToolsBuild && internalToolsEnabled"
                 class="ble-activation-option"
                 label-placement="end"
                 justify="start"
@@ -1916,7 +1916,7 @@ import { Capacitor } from '@capacitor/core';
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
 import { useBle } from '@/composables/useBle';
-import { useBleDebugCredentials, updateDebugDevEuiFromDeviceName } from '@/composables/useBleDebug';
+import { getDeviceDevEui, SHARED_OTA_APP_KEY_HEX } from '@/utils/BLE/operationCredentials';
 import { playSensorPageTransition } from '@/utils/sensorPageTransition';
 import TimeSlider from '@/components/TimeSlider.vue';
 import ConfigurationFieldHelp from '@/components/ConfigurationFieldHelp.vue';
@@ -2072,7 +2072,8 @@ const { themeMode, setThemeMode } = useTheme();
 
 const languages = ref<Record<LanguageCode, Translations>>(createBundledTranslations());
 
-const { developerModeEnabled } = useDeveloperMode();
+const { developerModeEnabled, internalToolsEnabled } = useDeveloperMode();
+const internalToolsBuild = __INTERNAL_TOOLS_BUILD__;
 const isNativeApp = Capacitor.isNativePlatform();
 const bleHideInProd = computed(() => (
   isNativeApp && !developerModeEnabled.value
@@ -2081,7 +2082,6 @@ const bleHideInProd = computed(() => (
 // BLE composable (only active on native platforms, no-op on web)
 const ble = useBle();
 
-const { debugOtaAppKeyHex, debugDevEuiHex } = useBleDebugCredentials();
 const configurationOsaAuthenticated = ref<boolean | null>(null);
 const configurationFirmwareLongName = ref<string | null>(null);
 const configurationFirmwareVersion = ref<string | null>(null);
@@ -2131,12 +2131,6 @@ async function refreshConfigurationFirmwareVersion(): Promise<void> {
   })();
   return configurationFirmwareVersionPromise;
 }
-
-watch(
-  () => ble.connectedDevice.value?.name,
-  deviceName => updateDebugDevEuiFromDeviceName(deviceName),
-  { immediate: true }
-);
 
 watch(
   () => ble.connected.value,
@@ -2227,13 +2221,13 @@ const defaultConfigurationPreviewVisible = ref(false);
 const currentConfigurationPreviewVisible = ref(false);
 const defaultConfigurationPreview = ref('');
 const currentConfigurationPreview = ref('');
-// Production always applies the BLOB. Developer mode keeps an opt-out for diagnostics.
+// Internal tools can send the BLOB without activating it.
 const activateConfigurationAfterSend = ref(true);
-watch(developerModeEnabled, enabled => {
+watch(internalToolsEnabled, enabled => {
   if (!enabled) activateConfigurationAfterSend.value = true;
 });
 const shouldActivateConfigurationAfterSend = computed(() => (
-  !developerModeEnabled.value || activateConfigurationAfterSend.value
+  !__INTERNAL_TOOLS_BUILD__ || !internalToolsEnabled.value || activateConfigurationAfterSend.value
 ));
 const batchVisible = ref(true);
 const savedConfigurationsVisible = ref(false);
@@ -3328,8 +3322,8 @@ const sendDefaultConfigurationBle = async () => {
   configurationSendMode.value = 'default';
   try {
     const sentFrameCount = await ble.sendOutputFrames(
-      debugOtaAppKeyHex.value,
-      debugDevEuiHex.value,
+      SHARED_OTA_APP_KEY_HEX,
+      getDeviceDevEui(ble.connectedDevice.value),
       shouldActivateConfigurationAfterSend.value,
       getBlobOnlyConfigurations()
     );
@@ -3349,8 +3343,8 @@ const sendCurrentConfigurationBle = async () => {
   if (developerModeEnabled.value) appFrameDebugVisible.value = true;
   try {
     const result = await ble.sendCurrentConfigurationFrames(
-      debugOtaAppKeyHex.value,
-      debugDevEuiHex.value,
+      SHARED_OTA_APP_KEY_HEX,
+      getDeviceDevEui(ble.connectedDevice.value),
       (sent, total) => { currentConfigurationProgress.value = { sent, total }; },
     );
     currentConfigurationSendResult.value = result;
@@ -3437,8 +3431,8 @@ const readCurrentConfigurationBle = async () => {
   if (developerModeEnabled.value) appFrameDebugVisible.value = true;
   try {
     const readResult = await ble.readCurrentReportingConfigurations(
-      debugOtaAppKeyHex.value,
-      debugDevEuiHex.value,
+      SHARED_OTA_APP_KEY_HEX,
+      getDeviceDevEui(ble.connectedDevice.value),
     );
     if (readResult.state === 'authorization-denied') {
       configurationOsaAuthenticated.value = false;

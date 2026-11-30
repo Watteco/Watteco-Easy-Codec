@@ -3,9 +3,22 @@ apply plugin: 'com.android.application'
 def jsonSlurper = new groovy.json.JsonSlurper()
 def appVersion = jsonSlurper.parse(file('../../app-version.json'))
 // Use the version of the assets copied by Capacitor, including in signed dev APKs.
-def bundledVersion = providers.fileContents(layout.projectDirectory.file('src/main/assets/public/version.json'))
-    .asText.map { jsonSlurper.parseText(it).versionName }
+def bundledManifest = providers.fileContents(layout.projectDirectory.file('src/main/assets/public/version.json'))
+    .asText.map { jsonSlurper.parseText(it) }
+def bundledVersion = bundledManifest.map { it.versionName }
     .getOrElse(appVersion.version)
+
+tasks.matching { it.name == 'preReleaseBuild' }.configureEach {
+    doFirst {
+        def internalTools = bundledManifest.getOrNull()?.internalTools
+        if (internalTools == null) {
+            throw new GradleException('Asset profile is missing. Run npm run android before building a release.')
+        }
+        if (internalTools && providers.gradleProperty('easyCodecAllowInternalAssets').orNull != 'true') {
+            throw new GradleException('Release requires production assets. Run npm run android, or explicitly allow internal assets for a signed test APK.')
+        }
+    }
+}
 
 android {
     namespace "wattecoDev.easycodec"

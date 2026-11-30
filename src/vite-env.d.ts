@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 
 declare const __APP_VERSION__: string;
+declare const __INTERNAL_TOOLS_BUILD__: boolean;
 
 declare module 'ionicons/icons';
 

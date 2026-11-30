@@ -93,7 +93,6 @@ Prioritize `src/` and avoid broad scans of the full repository unless explicitly
 ## Current BLE reality (important)
 - BLE logic has been modularized under `src/utils/BLE/` for debug/subscription/OSA/config-read helpers.
 - `DownlinkPage` uses wrappers and should keep stable template/API when possible.
-- BLE debug UI visibility is controlled by env:
-  - shown in dev
-  - or when `VITE_ENABLE_BLE_DEBUG=true`
+- `developerModeEnabled` enables public diagnostics for the current session.
+- `internalToolsEnabled` additionally requires the Vite development server or a build with `--mode internal` (used by the mobile debug scripts).
 - Android secure pairing/bonding handling exists in `src/composables/useBle.ts` and should be preserved when refactoring.

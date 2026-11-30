@@ -97,6 +97,11 @@ première publication officielle. `devNumber` identifie les itérations debug
 
 ### Itérations locales de dev
 
+Dans les paramètres, cinq appuis rapides sur la version activent les diagnostics
+pour la session, y compris sur les builds de production. Le serveur Vite de
+développement et les commandes mobiles `:debug` embarquent aussi les outils internes.
+Les commandes de build standard préparent les assets de production.
+
 Sur Windows, lancer `npm run android:debug`. Sur le Mac, lancer
 `npm run ios:debug`. Si Git contient des changements, la commande incrémente
 uniquement `devNumber` avant de construire les assets, par exemple de
@@ -197,7 +202,18 @@ version soit aussi à jour dans l'interface.
 
 ### TestFlight
 
-Sur le Mac, lancer `npm run ios:debug`, puis créer l'archive dans Xcode.
+Pour un lot TestFlight interne, lancer `npm run ios:debug` sur le Mac, puis
+autoriser ces assets pour cette archive. Depuis la racine du dépôt :
+
+```shell
+xcodebuild -workspace ios/App/App.xcworkspace -scheme App \
+  -configuration Release -destination 'generic/platform=iOS' \
+  -archivePath ~/Desktop/Neo-Internal.xcarchive EASYCODEC_ALLOW_INTERNAL_ASSETS=YES archive
+```
+
+Pour une archive destinée à la production, lancer `npm run ios`, puis
+utiliser **Product > Archive** dans Xcode.
+
 Xcode reçoit `version` et `devNumber` comme numéro de build. L'itération
 `0.12.0d1` peut ainsi être archivée en `0.12.0 (1)`, et `0.12.0d42` en
 `0.12.0 (42)`.
@@ -227,6 +243,9 @@ Après `npm run android:debug`, les infos système Android affichent le
 numéro exact des assets embarqués, par exemple `0.12.0d42`. Cette version
 est visible même si l'app ne démarre pas. `npm run android` prépare les
 assets de release, dont la version système est `0.12.0`.
+Pour un APK de test signé en Release avec les outils internes, la propriété
+Gradle `-PeasyCodecAllowInternalAssets=true` est requise. Les builds Android
+Debug acceptent les assets de test directement.
 
 ### Commandes utiles
 

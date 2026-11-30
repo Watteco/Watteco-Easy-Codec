@@ -246,7 +246,7 @@
                   {{ localize('@toolsCancelCampaign') }}
                 </ion-button>
                 <ion-button
-                  v-if="developerModeEnabled && !campaignRunning"
+                  v-if="internalToolsBuild && internalToolsEnabled && !campaignRunning"
                   expand="block"
                   fill="outline"
                   color="medium"
@@ -453,7 +453,7 @@
           </details>
         </section>
 
-        <section>
+        <section v-if="internalToolsBuild && internalToolsEnabled">
           <details open>
             <summary class="section-summary">
               <ion-icon class="section-chevron" :icon="chevronForwardOutline" />
@@ -531,61 +531,25 @@
       </main>
     </ion-content>
 
-    <ble-debug-panel
-      v-if="developerModeEnabled"
-      v-model:visible="debugVisible"
-      v-model:debugHex="debugHex"
-      v-model:debugOtaAppKeyHex="debugOtaAppKeyHex"
-      v-model:debugDevEuiHex="debugDevEuiHex"
-      :logs="debugLogs"
-      :connected="ble.connected.value"
-      :subscribed="debugSubscribed"
-      :ota-probe-running="otaProbeRunning"
-      :firmware-file-name="firmwareFileName"
-      :firmware-metadata-file-name="firmwareMetadataFileName"
-      :firmware-dry-run-running="firmwareDryRunRunning"
-      :firmware-update-available="firmwareUpdateAvailable"
-      :firmware-update-running="firmwareUpdateRunning"
-      :firmware-update-progress="firmwareUpdateProgress"
-      @start="startDebugSubscriptions"
-      @stop="stopDebugSubscriptions"
-      @clear="clearDebugLogs"
-      @fetch-model-firmware="autoFetchModelFirmware"
-      @write-fe62="writeToFe62"
-      @write-ff01="writeToFf01"
-      @write-ff02="writeToFf02"
-      @write-lora-link-test="writeToLoraLinkTest"
-      @read-fe61="readFe61"
-      @read-ff01="readFf01"
-      @read-fe21="readFe21InFe20"
-      @read-lora-link="readLoraLinkInfo"
-      @read-product-id="readProductId"
-      @read-config-blob="readConfigurationBlob"
-      @osa-challenge="runManualOsaChallenge"
-      @osa-stored-challenge="runStoredOsaChallenge"
-      @dump-services-only="dumpServicesOnly"
-      @dump-services="dumpServices"
-      @ota-probe="probeOtaLoader"
-      @firmware-file="selectFirmwareFile"
-      @firmware-metadata-file="selectFirmwareMetadataFile"
-      @firmware-dry-run="runFirmwareDryRun"
-      @firmware-update="startFirmwareUpdate"
-      @test-osa-storage="testSecureOsaStorage"
-      @read-osa-storage="readStoredOsaKey"
-      @delete-osa-storage="deleteStoredOsaKey"
-      @purge-osa-storage="purgeExpiredOsaKeys"
+    <internal-ble-tools
+      v-if="internalToolsBuild && internalToolsEnabled && InternalBleTools"
+      :ble="ble"
+      :run-manual-challenge="runManualOsaChallenge"
+      :run-stored-challenge="runStoredOsaChallenge"
+      :app-frame-log="internalAppFrameLog"
     />
   </ion-page>
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import axios from 'axios';
 import { IonButton, IonCard, IonCardContent, IonContent, IonIcon, IonPage, onIonViewDidEnter, onIonViewDidLeave } from '@ionic/vue';
 import { alertCircleOutline, chevronDownOutline, chevronForwardOutline, lockClosed, lockOpenOutline } from 'ionicons/icons';
 import { useBle } from '@/composables/useBle';
-import { useBleDebug } from '@/composables/useBleDebug';
+import { runOsaChallenge } from '@/utils/BLE/osa';
+import { getDeviceDevEui, SHARED_OTA_APP_KEY_HEX } from '@/utils/BLE/operationCredentials';
 import { useDeveloperMode } from '@/composables/useDeveloperMode';
 import { useLanguage } from '@/composables/useLanguage';
 import type { LanguageCode, Translations } from '@/types/localization';
@@ -631,7 +595,6 @@ import {
 import { playSensorPageTransition } from '@/utils/sensorPageTransition';
 import SensorHistoryCard from '@/components/sensor/SensorHistoryCard.vue';
 import SensorMobileNavigation from '@/components/sensor/SensorMobileNavigation.vue';
-import BleDebugPanel from '@/components/ble/BleDebugPanel.vue';
 import HexKeypad from '@/components/HexKeypad.vue';
 import enUS from '/localisation/en_US.json?url';
 import frFR from '/localisation/fr_FR.json?url';
@@ -701,50 +664,13 @@ const APP_RX_FIRST_RESPONSE_TIMEOUT_MS = 2_000;
 const APP_RX_IDLE_TIMEOUT_MS = 1_000;
 const ble = useBle();
 const router = useRouter();
-const { developerModeEnabled } = useDeveloperMode();
-const {
-  debugVisible,
-  debugLogs,
-  debugSubscribed,
-  otaProbeRunning,
-  firmwareFileName,
-  firmwareMetadataFileName,
-  firmwareDryRunRunning,
-  firmwareUpdateAvailable,
-  firmwareUpdateRunning,
-  firmwareUpdateProgress,
-  debugHex,
-  debugOtaAppKeyHex,
-  debugDevEuiHex,
-  pushDebugLog,
-  clearDebugLogs,
-  startDebugSubscriptions,
-  stopDebugSubscriptions,
-  writeToFe62,
-  writeToFf01,
-  writeToFf02,
-  writeToLoraLinkTest,
-  readFe61,
-  readFf01,
-  readFe21InFe20,
-  readLoraLinkInfo,
-  readConfigurationBlob,
-  runOsaChallengeFe20,
-  runStoredOsaChallengeFe20,
-  dumpServices,
-  dumpServicesOnly,
-  readProductId,
-  autoFetchModelFirmware,
-  testSecureOsaStorage,
-  readStoredOsaKey,
-  deleteStoredOsaKey,
-  purgeExpiredOsaKeys,
-  probeOtaLoader,
-  selectFirmwareFile,
-  selectFirmwareMetadataFile,
-  runFirmwareDryRun,
-  startFirmwareUpdate,
-} = useBleDebug(ble, { enabled: developerModeEnabled });
+const { developerModeEnabled, internalToolsEnabled } = useDeveloperMode();
+const internalToolsBuild = __INTERNAL_TOOLS_BUILD__;
+const InternalBleTools = internalToolsBuild
+  ? defineAsyncComponent(() => import('@/components/ble/InternalBleTools.vue'))
+  : undefined;
+type OsaChallenge = () => Promise<boolean | undefined>;
+const internalAppFrameLog = ref<{ line: string } | null>(null);
 const { currentLanguage } = useLanguage();
 const languages = ref<Record<LanguageCode, Translations>>(createBundledTranslations());
 const campaignSamples = ref<CampaignSample[]>([]);
@@ -1221,8 +1147,8 @@ async function sendCampaignLinkTest(measurementMessage: string): Promise<{
       if (Date.now() + LINK_TEST_BUSY_RETRY_DELAY_MS > deadline) throw error;
       campaignMessage.value = localize('@toolsCampaignBusyRetry')
         .replace('{attempt}', String(busyAttempts));
-      if (developerModeEnabled.value) {
-        pushDebugLog(`[LORA] LinkTest busy; automatic retry #${busyAttempts} in ${LINK_TEST_BUSY_RETRY_DELAY_MS} ms`);
+      if (internalToolsEnabled.value) {
+        logAppFrame(`[LORA] LinkTest busy; automatic retry #${busyAttempts} in ${LINK_TEST_BUSY_RETRY_DELAY_MS} ms`);
       }
       await delay(LINK_TEST_BUSY_RETRY_DELAY_MS);
     }
@@ -1368,22 +1294,26 @@ function startFirstAppRxResponseTimeout(): void {
 
 function logAppFrame(line: string): void {
   console.debug(line);
-  if (developerModeEnabled.value) pushDebugLog(line);
+  if (internalToolsEnabled.value) internalAppFrameLog.value = { line };
 }
 
-async function runManualOsaChallenge(): Promise<void> {
+async function runManualOsaChallenge(challenge: OsaChallenge): Promise<void> {
+  if (!internalToolsEnabled.value) return;
   feedbackContext.value = 'commands';
-  if (await authenticateWithDebugCredentials(true)) await refreshDeviceInformation();
+  if (await authenticateSensor(challenge)) await refreshDeviceInformation();
 }
 
-async function authenticateWithDebugCredentials(force = false): Promise<boolean> {
-  if (!force && deviceStatus.value.osaAuthenticated === true) return true;
-  if (osaAuthenticating.value || !ble.connected.value) return false;
+async function authenticateSensor(challenge?: OsaChallenge): Promise<boolean> {
+  if (!challenge && deviceStatus.value.osaAuthenticated === true) return true;
+  const device = ble.connectedDevice.value;
+  if (osaAuthenticating.value || !ble.connected.value || !device) return false;
   osaAuthenticating.value = true;
   feedback.value = '';
   feedbackError.value = false;
   try {
-    const authenticated = await runOsaChallengeFe20();
+    const authenticated = challenge
+      ? await challenge()
+      : await runOsaChallenge(device.deviceId, SHARED_OTA_APP_KEY_HEX, getDeviceDevEui(device), logAppFrame);
     await refreshDeviceStatusAfterChallenge();
     if (authenticated && deviceStatus.value.osaAuthenticated === true) return true;
     feedbackError.value = true;
@@ -1401,11 +1331,11 @@ async function authenticateWithDebugCredentials(force = false): Promise<boolean>
   }
 }
 
-async function runStoredOsaChallenge(): Promise<void> {
-  if (osaAuthenticating.value || !ble.connected.value) return;
+async function runStoredOsaChallenge(challenge: OsaChallenge): Promise<void> {
+  if (!internalToolsEnabled.value || osaAuthenticating.value || !ble.connected.value) return;
   osaAuthenticating.value = true;
   try {
-    const authenticated = await runStoredOsaChallengeFe20();
+    const authenticated = await challenge();
     await refreshDeviceStatusAfterChallenge();
     if (authenticated && deviceStatus.value.osaAuthenticated === true) {
       await refreshDeviceInformation();
@@ -1421,12 +1351,13 @@ async function refreshDeviceStatusAfterChallenge(): Promise<void> {
 }
 
 async function sendManualFrame(): Promise<void> {
+  if (!__INTERNAL_TOOLS_BUILD__ || !internalToolsEnabled.value) return;
   const deviceId = ble.connectedDevice.value?.deviceId;
   const frame = manualFrame.value;
   if (!canSendManualFrame.value || !deviceId || !frame) return;
   feedbackContext.value = 'manual-frame';
   const authenticationWasRequired = deviceStatus.value.osaAuthenticated !== true;
-  if (!await authenticateWithDebugCredentials()) return;
+  if (!await authenticateSensor() || !internalToolsEnabled.value) return;
 
   manualFrameSending.value = true;
   lastCommandResponse.value = '';
@@ -1476,7 +1407,7 @@ async function sendPresetFrame(
   if (!canSendCommand.value || !deviceId) return;
   feedbackContext.value = 'commands';
   const authenticationWasRequired = deviceStatus.value.osaAuthenticated !== true;
-  if (!await authenticateWithDebugCredentials()) return;
+  if (!await authenticateSensor()) return;
 
   commandSending.value = kind;
   feedback.value = '';
@@ -1518,7 +1449,7 @@ async function sendSensorReboot(): Promise<void> {
   if (!canSendCommand.value || !deviceId) return;
   feedbackContext.value = 'commands';
   const authenticationWasRequired = deviceStatus.value.osaAuthenticated !== true;
-  if (!await authenticateWithDebugCredentials()) return;
+  if (!await authenticateSensor()) return;
 
   commandSending.value = 'reboot';
   feedback.value = '';
@@ -1541,7 +1472,7 @@ async function sendSensorReboot(): Promise<void> {
 
 async function openOtaAppEui(): Promise<void> {
   feedbackContext.value = 'commands';
-  if (!await authenticateWithDebugCredentials()) return;
+  if (!await authenticateSensor()) return;
   await router.push('/ota-app-eui');
 }
 
@@ -1549,7 +1480,7 @@ async function startCampaign() {
   if (!canRunTests.value || campaignRunning.value) return;
   feedbackContext.value = 'network-test';
   const authenticationWasRequired = deviceStatus.value.osaAuthenticated !== true;
-  if (!await authenticateWithDebugCredentials()) return;
+  if (!await authenticateSensor()) return;
   campaignCancelled = false;
   campaignRunning.value = true;
   beginCampaign();
@@ -1613,6 +1544,7 @@ function cancelCampaign() {
 }
 
 function simulateCampaign() {
+  if (!__INTERNAL_TOOLS_BUILD__ || !internalToolsEnabled.value || campaignRunning.value) return;
   const now = Date.now();
   const simulatedValues = [
     { marginDb: 12, gatewayCount: 2, rssiDbm: -98, snrDb: 5.5, txDataRate: 3, txPowerDbm: 14, txFrequencyHz: 868100000, rxDataRate: 3, rxWindow: 0 },

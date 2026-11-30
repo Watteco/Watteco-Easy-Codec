@@ -384,7 +384,7 @@ import {
   warningOutline,
 } from 'ionicons/icons';
 import { useBle } from '@/composables/useBle';
-import { useBleDebugCredentials } from '@/composables/useBleDebugCredentials';
+import { SHARED_OTA_APP_KEY_HEX } from '@/utils/BLE/operationCredentials';
 import { useDeveloperMode } from '@/composables/useDeveloperMode';
 import {
   KMS_ACCESS_ENFORCEMENT_ENABLED,
@@ -435,8 +435,7 @@ type BbsTargetGroup = {
 const router = useRouter();
 const route = useRoute();
 const ble = useBle();
-const { developerModeEnabled } = useDeveloperMode();
-const { debugOtaAppKeyHex } = useBleDebugCredentials();
+const { developerModeEnabled, internalToolsEnabled } = useDeveloperMode();
 const { currentLanguage } = useLanguage();
 const languages = createBundledTranslations();
 const logoSrc = `${import.meta.env.BASE_URL}img/icon.png`;
@@ -479,7 +478,7 @@ const interpolate = (template: string, values: Record<string, string>): string =
 );
 
 const debugPreviewEnabled = computed(() => (
-  developerModeEnabled.value && route.query.preview === '1'
+  __INTERNAL_TOOLS_BUILD__ && internalToolsEnabled.value && route.query.preview === '1'
 ));
 const supportedTargets = computed(() => (
   status.value ? getSupportedBbsTargets(status.value.supportedTargets) : []
@@ -676,16 +675,13 @@ function setStatus(nextStatus: BbsStatus) {
 async function loadCredential() {
   if (debugPreviewEnabled.value) return;
   if (!KMS_ACCESS_ENFORCEMENT_ENABLED) {
-    const debugKey = debugOtaAppKeyHex.value.replace(/[^0-9a-f]/gi, '').toUpperCase();
-    if (/^[0-9A-F]{32}$/.test(debugKey)) {
-      credential.value = {
-        devEui: cachedDevEui.value,
-        keyHex: debugKey,
-        expiresAt: Number.MAX_SAFE_INTEGER,
-      };
-      pushDebugLog('[BBS] Temporary shared OSA key available; value hidden');
-      return;
-    }
+    credential.value = {
+      devEui: cachedDevEui.value,
+      keyHex: SHARED_OTA_APP_KEY_HEX,
+      expiresAt: Number.MAX_SAFE_INTEGER,
+    };
+    pushDebugLog('[BBS] Temporary shared OSA key available; value hidden');
+    return;
   }
 
   try {

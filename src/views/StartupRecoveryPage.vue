@@ -62,7 +62,7 @@
         </section>
 
         <ion-button
-          v-if="developerModeEnabled"
+          v-if="internalToolsBuild && internalToolsEnabled"
           expand="block"
           fill="outline"
           color="medium"
@@ -112,7 +112,8 @@ import { createBundledTranslations } from '@/utils/localization';
 const router = useRouter();
 const ble = useBle();
 const { currentLanguage } = useLanguage();
-const { developerModeEnabled } = useDeveloperMode();
+const { internalToolsEnabled } = useDeveloperMode();
+const internalToolsBuild = __INTERNAL_TOOLS_BUILD__;
 const languages = createBundledTranslations();
 const storageKey = 'easycodec.bbsDevEuiSuffix';
 const devEuiSuffix = ref(normalizeDevEuiSuffixInput(localStorage.getItem(storageKey) ?? undefined));
