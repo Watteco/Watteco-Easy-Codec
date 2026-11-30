@@ -31,30 +31,39 @@
                   <span>{{ localize('@toolsUptime') }}</span>
                   <strong>{{ formatDuration(deviceStatus.runningTimeSeconds) }}</strong>
                 </div>
-                <div class="status-item">
+                <div class="status-item status-item--device-information">
                   <span>{{ localize('@toolsFirmwareVersion') }}</span>
-                  <strong :class="{
-                    'value-auth-required': deviceInformationRequiresAuthentication,
-                    'value-not-provided': deviceInformationIsNotProvided(deviceStatus.firmwareVersion),
-                  }">
+                  <strong
+                    :class="{
+                      'value-auth-required': deviceInformationRequiresAuthentication,
+                      'value-not-provided': deviceInformationIsNotProvided(deviceStatus.firmwareVersion),
+                    }"
+                    :title="formatDeviceInformation(deviceStatus.firmwareVersion)"
+                  >
                     {{ formatDeviceInformation(deviceStatus.firmwareVersion) }}
                   </strong>
                 </div>
-                <div class="status-item">
+                <div class="status-item status-item--device-information">
                   <span>{{ localize('@toolsManufacturer') }}</span>
-                  <strong :class="{
-                    'value-auth-required': deviceInformationRequiresAuthentication,
-                    'value-not-provided': deviceInformationIsNotProvided(deviceStatus.manufacturer),
-                  }">
+                  <strong
+                    :class="{
+                      'value-auth-required': deviceInformationRequiresAuthentication,
+                      'value-not-provided': deviceInformationIsNotProvided(deviceStatus.manufacturer),
+                    }"
+                    :title="formatDeviceInformation(deviceStatus.manufacturer)"
+                  >
                     {{ formatDeviceInformation(deviceStatus.manufacturer) }}
                   </strong>
                 </div>
-                <div class="status-item">
+                <div class="status-item status-item--device-information">
                   <span>{{ localize('@toolsPcbVersion') }}</span>
-                  <strong :class="{
-                    'value-auth-required': deviceInformationRequiresAuthentication,
-                    'value-not-provided': deviceInformationIsNotProvided(deviceStatus.pcbVersion),
-                  }">
+                  <strong
+                    :class="{
+                      'value-auth-required': deviceInformationRequiresAuthentication,
+                      'value-not-provided': deviceInformationIsNotProvided(deviceStatus.pcbVersion),
+                    }"
+                    :title="formatDeviceInformation(deviceStatus.pcbVersion)"
+                  >
                     {{ formatDeviceInformation(deviceStatus.pcbVersion) }}
                   </strong>
                 </div>
@@ -62,7 +71,7 @@
                   <span>{{ localize('@toolsSensorTimeState') }}</span>
                   <strong>{{ sensorTimeStateLabel }}</strong>
                 </div>
-                <div v-if="sensorTimeIsVisible" class="status-item status-item--sensor-time">
+                <div class="status-item status-item--sensor-time">
                   <span>{{ localize('@toolsSensorTime') }}</span>
                   <strong :class="{ 'value-estimated': sensorTimeIsEstimated }">
                     {{ formatDate(displayedSensorTime) }}
@@ -561,7 +570,6 @@ import {
 } from '@/utils/BLE/loraLink';
 import {
   extrapolateSensorTime,
-  isPlausibleSensorTime,
   readAdminDeviceStatus,
   startAdminTimeMonitoring,
   stopAdminTimeMonitoring,
@@ -767,15 +775,9 @@ const displayedSensorTime = computed(() => {
     sensorClockNow.value - sensorTimeReceivedAt.value,
   );
 });
-const sensorTimeIsVisible = computed(() => (
-  isPlausibleSensorTime(displayedSensorTime.value)
-  || (developerModeEnabled.value
-    && typeof displayedSensorTime.value === 'number'
-    && Number.isFinite(displayedSensorTime.value))
-));
 const sensorTimeIsEstimated = computed(() => (
   deviceStatus.value.sensorTimeState === 'estimated'
-  && isPlausibleSensorTime(displayedSensorTime.value)
+  && displayedSensorTime.value !== null
 ));
 const sensorTimeStateLabel = computed(() => {
   const localizationKeys = {
@@ -891,7 +893,7 @@ function formatLinkTestRejection(error: LoraLinkTestRejectedError): string {
 }
 
 function formatDate(value: number | null | undefined): string {
-  if (!value) return '—';
+  if (typeof value !== 'number' || !Number.isFinite(value)) return '—';
   return new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'medium' }).format(value);
 }
 
@@ -1798,13 +1800,24 @@ details[open] > .section-summary .section-chevron { transform: rotate(90deg); }
 
 .status-item--firmware strong,
 .status-item--sensor-time strong,
+.status-item--device-information strong,
 .status-item--mobile-time strong { font-size: 0.78rem; font-weight: 600; }
+
+.status-item--device-information span { flex-shrink: 0; }
+
+.status-item--device-information strong {
+  line-height: 1rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
 .status-item--sensor-time strong {
   display: inline-flex;
   align-items: center;
   justify-content: flex-end;
   gap: 4px;
+  line-height: 1rem;
 }
 
 .status-item--sensor-time strong.value-estimated { color: var(--ion-color-warning-shade); }
@@ -1815,16 +1828,8 @@ details[open] > .section-summary .section-chevron { transform: rotate(90deg); }
 }
 
 .status-item .value-ok { color: var(--ion-color-success); }
-.status-item .value-auth-required {
-  color: var(--ion-color-warning-shade);
-  font-size: 0.78rem;
-  font-weight: 600;
-}
-.status-item .value-not-provided {
-  color: var(--app-text-muted);
-  font-size: 0.78rem;
-  font-weight: 600;
-}
+.status-item .value-auth-required { color: var(--ion-color-warning-shade); }
+.status-item .value-not-provided { color: var(--app-text-muted); }
 .status-item .value-error,
 .validation-error { color: var(--ion-color-danger); }
 
