@@ -6,6 +6,7 @@ import {
   findProductByLinkIdentifier,
   getEmbeddingParentOrigin,
   getProductLinkIdentifier,
+  listWebProducts,
   readProductLinkIdentifier,
 } from '@/utils/webProductLink';
 
@@ -29,6 +30,17 @@ describe('webProductLink', () => {
     expect(findProductByLinkIdentifier(products, '50-70-080-Modbus')).toEqual(products[1]);
     expect(findProductByLinkIdentifier(products, '../AvailableProductList')).toBeNull();
     expect(findProductByLinkIdentifier(products, null)).toBeNull();
+  });
+
+  it('lists and resolves PREVIEW products only when the web preview is enabled', () => {
+    const beta = { file: 'pulse-senso-neo', category: 'BETA' };
+    const preview = { file: 'alto-dev', category: 'PREVIEW' };
+    const catalog = [...products, beta, preview];
+    const publicProducts = listWebProducts(catalog, false);
+
+    expect(publicProducts).toEqual([...products, beta]);
+    expect(findProductByLinkIdentifier(publicProducts, preview.file)).toBeNull();
+    expect(findProductByLinkIdentifier(listWebProducts(catalog, true), preview.file)).toEqual(preview);
   });
 
   it('builds the selection message contract', () => {

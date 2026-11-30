@@ -481,6 +481,16 @@
 			"docLink": "https://support.watteco.com/"
 		},
 		{
+			"name": "Alt'O Dev (50-70-236-999)",
+			"file": "50-70-236-999-Alt'o-Dev",
+			"compatibleProducts": ["50-70-236-999"],
+			"apps": ["EasyCodec"],
+			"mId": ["alto"],
+			"category": "PREVIEW",
+			"comment": ["Dynamic distance and speed measurement", "Mesure dynamique de distance et de vitesse"],
+			"docLink": "https://support.watteco.com/alto/"
+		},
+		{
 			"name": "Pulse Sens'O Lite Neo (50-70-304)",
 			"file": "50-70-304-Pulse-Sens'O-Lite-Neo",
 			"compatibleProducts": ["50-70-304"],

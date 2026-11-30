@@ -121,6 +121,11 @@ describe('productMeasurements', () => {
     expect(getProductConfigurationFile(null)).toBeNull();
   });
 
+  it('resolves the Alt’O configuration for the connected product revision', () => {
+    expect(getProductConfigurationFile('50-70-236-999')).toBe("50-70-236-999-Alt'o-Dev");
+    expect(getProductConfigurationFile('50-70-236-000')).toBe("50-70-236-Alt'o");
+  });
+
   it('resolves the human-readable sensor name', () => {
     expect(getProductDisplayName('50-70-205')).toBe("HygroTemp'O");
     expect(getProductDisplayName('50-70-014')).toBe("Pulse Sens'O");

@@ -6,6 +6,7 @@ Objectif: partir d'une configuration par défaut sous forme de trames hexadécim
 
 ## Sommaire
 
+- [Capteurs en préversion](#capteurs-en-préversion)
 - [Démarrage rapide](#démarrage-rapide-à-suivre-dans-lordre)
 - [Squelette minimal recommandé](#squelette-minimal-recommandé)
 - [Méthode pas à pas](#méthode-pas-à-pas)
@@ -16,6 +17,10 @@ Objectif: partir d'une configuration par défaut sous forme de trames hexadécim
 - [Aperçu visuel des champs UI](#aperçu-visuel-des-champs-ui)
 - [Exemples existants](#exemples-existants)
 - [Checklist avant validation](#checklist-avant-validation)
+
+## Capteurs en préversion
+
+Dans `config/AvailableProductList.json`, utilisez `"category": "PREVIEW"` pour masquer un capteur dans le catalogue web habituel d’Easy Codec. Ouvrez la page du configurateur avec `?preview=1` dans l’URL pour afficher cette catégorie. Si l’URL contient déjà des paramètres, ajoutez `&preview=1`. Les fichiers JSON restent accessibles à leur URL publique. Sur mobile, un capteur en préversion reste reconnu lorsqu’il est connecté en BLE.
 
 ## Démarrage rapide (à suivre dans l'ordre)
 

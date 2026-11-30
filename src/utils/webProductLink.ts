@@ -1,9 +1,18 @@
 export const WEB_SENSOR_QUERY_KEY = 'sensor';
+export const WEB_PREVIEW_QUERY_KEY = 'preview';
 export const EASY_CODEC_SELECTION_MESSAGE_TYPE = 'watteco.easy-codec.selection';
 
 export type LinkableProduct = {
   file: string;
+  category?: string;
 };
+
+export const isPreviewProduct = (product: LinkableProduct): boolean => product.category === 'PREVIEW';
+
+export const listWebProducts = <Product extends LinkableProduct>(
+  products: Product[],
+  showPreview: boolean,
+): Product[] => showPreview ? products : products.filter(product => !isPreviewProduct(product));
 
 export type EasyCodecSelectionMessage = {
   type: typeof EASY_CODEC_SELECTION_MESSAGE_TYPE;

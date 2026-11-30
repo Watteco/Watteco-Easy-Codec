@@ -1,0 +1,767 @@
+{
+    "general_params": {
+        "outputCardOverride": true,
+        "image": "img/alto.png",
+        "folded": false,
+        "alto_config": {
+            "label": "@altoDevDistanceModeLabel",
+            "subtitle": "@altoDevDistanceModeHelp",
+            "default_state": "true",
+            "field_relationships": [
+                {
+                    "type": "lessThan",
+                    "field1": "Distance1",
+                    "field2": "Distance2",
+                    "margin": 0.01
+                },
+                {
+                    "type": "lessThan",
+                    "field1": "Speed1",
+                    "field2": "Speed2",
+                    "margin": 0.01
+                },
+                {
+                    "type": "lessThan",
+                    "field1": "AlarmLow",
+                    "field2": "AlarmHigh",
+                    "margin": 0.01
+                },
+                {
+                    "type": "lessThan",
+                    "field1": "AlarmSpeedLow",
+                    "field2": "AlarmSpeedHigh",
+                    "margin": 0.01
+                }
+            ],
+            "fields": {
+                "Distance1": {
+                    "type": "float",
+                    "default_value": "1.50",
+                    "min_value": "0",
+                    "max_value": "10",
+                    "precision": 2,
+                    "step": "0.01",
+                    "HMI": {
+                        "label": "D1: @altoTestDistance1Label (m)",
+                        "description": "@helpAltoDevDistance1",
+                        "visual_type": "slider"
+                    }
+                },
+                "Distance2": {
+                    "type": "float",
+                    "default_value": "3.00",
+                    "min_value": "0",
+                    "max_value": "10",
+                    "precision": 2,
+                    "step": "0.01",
+                    "HMI": {
+                        "label": "D2: @altoTestDistance2Label (m)",
+                        "description": "@helpAltoDevDistance2",
+                        "visual_type": "slider"
+                    }
+                },
+                "DistanceHysteresis": {
+                    "type": "float",
+                    "default_value": "0.10",
+                    "min_value": "0",
+                    "max_value": "10",
+                    "precision": 2,
+                    "step": "0.01",
+                    "HMI": {
+                        "label": "HystD: @altoDistanceHysteresisLabel (m)",
+                        "visual_type": "slider"
+                    }
+                },
+                "DistanceOccurrences": {
+                    "type": "hex1",
+                    "default_value": "1",
+                    "min_value": "1",
+                    "max_value": "255",
+                    "HMI": {
+                        "label": "OccD: @altoDistanceOccurrencesLabel",
+                        "visual_type": "numInput"
+                    }
+                },
+                "PeriodLow": {
+                    "type": "timeVal",
+                    "default_value": "10",
+                    "min_value": "1",
+                    "max_value": "60",
+                    "step": "1",
+                    "HMI": {
+                        "label": "PD1: @altoTestPeriodLowLabel",
+                        "description": "@helpAltoDevPeriodLow",
+                        "visual_type": "timeSlider",
+                        "allow_seconds": true
+                    }
+                },
+                "PeriodMed": {
+                    "type": "timeVal",
+                    "default_value": "20",
+                    "min_value": "1",
+                    "max_value": "60",
+                    "step": "1",
+                    "HMI": {
+                        "label": "PD2: @altoTestPeriodMedLabel",
+                        "description": "@helpAltoDevPeriodMed",
+                        "visual_type": "timeSlider",
+                        "allow_seconds": true
+                    }
+                },
+                "PeriodHigh": {
+                    "type": "timeVal",
+                    "default_value": "30",
+                    "min_value": "1",
+                    "max_value": "60",
+                    "step": "1",
+                    "HMI": {
+                        "label": "PD3: @altoTestPeriodHighLabel",
+                        "description": "@helpAltoDevPeriodHigh",
+                        "visual_type": "timeSlider",
+                        "allow_seconds": true
+                    }
+                },
+                "BatchDistanceResolution": {
+                    "type": "float",
+                    "default_value": "0.001",
+                    "min_value": "0.001",
+                    "max_value": "1",
+                    "precision": 3,
+                    "step": "0.001",
+                    "HMI": {
+                        "label": "BResD: @altoBatchDistanceResolutionLabel (m)",
+                        "visual_type": "slider"
+                    }
+                },
+                "Speed1": {
+                    "type": "float",
+                    "default_value": "0.10",
+                    "min_value": "-10",
+                    "max_value": "10",
+                    "precision": 2,
+                    "step": "0.01",
+                    "HMI": {
+                        "label": "V1: @altoSpeed1Label (m/h)",
+                        "visual_type": "slider"
+                    }
+                },
+                "Speed2": {
+                    "type": "float",
+                    "default_value": "0.50",
+                    "min_value": "-10",
+                    "max_value": "10",
+                    "precision": 2,
+                    "step": "0.01",
+                    "HMI": {
+                        "label": "V2: @altoSpeed2Label (m/h)",
+                        "visual_type": "slider"
+                    }
+                },
+                "SpeedHysteresis": {
+                    "type": "float",
+                    "default_value": "0.02",
+                    "min_value": "0",
+                    "max_value": "10",
+                    "precision": 2,
+                    "step": "0.01",
+                    "HMI": {
+                        "label": "HystV: @altoSpeedHysteresisLabel (m/h)",
+                        "visual_type": "slider"
+                    }
+                },
+                "SpeedOccurrences": {
+                    "type": "hex1",
+                    "default_value": "1",
+                    "min_value": "1",
+                    "max_value": "255",
+                    "HMI": {
+                        "label": "OccV: @altoSpeedOccurrencesLabel",
+                        "visual_type": "numInput"
+                    }
+                },
+                "SpeedPeriodLow": {
+                    "type": "timeVal",
+                    "default_value": "30",
+                    "min_value": "1",
+                    "max_value": "60",
+                    "step": "1",
+                    "HMI": {
+                        "label": "PV1: @altoSpeedPeriodLowLabel",
+                        "visual_type": "timeSlider",
+                        "allow_seconds": true
+                    }
+                },
+                "SpeedPeriodMed": {
+                    "type": "timeVal",
+                    "default_value": "20",
+                    "min_value": "1",
+                    "max_value": "60",
+                    "step": "1",
+                    "HMI": {
+                        "label": "PV2: @altoSpeedPeriodMedLabel",
+                        "visual_type": "timeSlider",
+                        "allow_seconds": true
+                    }
+                },
+                "SpeedPeriodHigh": {
+                    "type": "timeVal",
+                    "default_value": "10",
+                    "min_value": "1",
+                    "max_value": "60",
+                    "step": "1",
+                    "HMI": {
+                        "label": "PV3: @altoSpeedPeriodHighLabel",
+                        "visual_type": "timeSlider",
+                        "allow_seconds": true
+                    }
+                },
+                "BatchSpeedResolution": {
+                    "type": "float",
+                    "default_value": "0.001",
+                    "min_value": "0.001",
+                    "max_value": "1",
+                    "precision": 3,
+                    "step": "0.001",
+                    "HMI": {
+                        "label": "BResV: @altoBatchSpeedResolutionLabel (m/h)",
+                        "visual_type": "slider"
+                    }
+                },
+                "BatchMagnitudeResolution": {
+                    "type": "hex2",
+                    "default_value": "1",
+                    "min_value": "1",
+                    "max_value": "65535",
+                    "HMI": {
+                        "label": "BResM: @altoBatchMagnitudeResolutionLabel",
+                        "visual_type": "numInput"
+                    }
+                },
+                "AlarmLow": {
+                    "type": "float",
+                    "default_value": "1.00",
+                    "min_value": "0",
+                    "max_value": "10",
+                    "precision": 2,
+                    "step": "0.01",
+                    "HMI": {
+                        "label": "AD1: @altoTestAlarmLowLabel (m)",
+                        "description": "@helpAltoAlarmLow",
+                        "visual_type": "slider"
+                    }
+                },
+                "AlarmHigh": {
+                    "type": "float",
+                    "default_value": "3.50",
+                    "min_value": "0",
+                    "max_value": "10",
+                    "precision": 2,
+                    "step": "0.01",
+                    "HMI": {
+                        "label": "AD2: @altoTestAlarmHighLabel (m)",
+                        "description": "@helpAltoAlarmHigh",
+                        "visual_type": "slider"
+                    }
+                },
+                "AlarmDistanceHysteresis": {
+                    "type": "float",
+                    "default_value": "0.05",
+                    "min_value": "0",
+                    "max_value": "10",
+                    "precision": 2,
+                    "step": "0.01",
+                    "HMI": {
+                        "label": "AlHHyst: @altoAlarmDistanceHysteresisLabel (m)",
+                        "visual_type": "slider"
+                    }
+                },
+                "AlarmDistanceOccurrences": {
+                    "type": "hex1",
+                    "default_value": "1",
+                    "min_value": "1",
+                    "max_value": "255",
+                    "HMI": {
+                        "label": "AlOcc: @altoAlarmDistanceOccurrencesLabel",
+                        "visual_type": "numInput"
+                    }
+                },
+                "AlarmSpeedLow": {
+                    "type": "float",
+                    "default_value": "-0.50",
+                    "min_value": "-10",
+                    "max_value": "10",
+                    "precision": 2,
+                    "step": "0.01",
+                    "HMI": {
+                        "label": "AlVL: @altoAlarmSpeedLowLabel (m/h)",
+                        "visual_type": "slider"
+                    }
+                },
+                "AlarmSpeedHigh": {
+                    "type": "float",
+                    "default_value": "0.50",
+                    "min_value": "-10",
+                    "max_value": "10",
+                    "precision": 2,
+                    "step": "0.01",
+                    "HMI": {
+                        "label": "AlVH: @altoAlarmSpeedHighLabel (m/h)",
+                        "visual_type": "slider"
+                    }
+                },
+                "AlarmSpeedHysteresis": {
+                    "type": "float",
+                    "default_value": "0.02",
+                    "min_value": "0",
+                    "max_value": "10",
+                    "precision": 2,
+                    "step": "0.01",
+                    "HMI": {
+                        "label": "AlVHyst: @altoAlarmSpeedHysteresisLabel (m/h)",
+                        "visual_type": "slider"
+                    }
+                },
+                "AlarmSpeedOccurrences": {
+                    "type": "hex1",
+                    "default_value": "1",
+                    "min_value": "1",
+                    "max_value": "255",
+                    "HMI": {
+                        "label": "AlVOcc: @altoAlarmSpeedOccurrencesLabel",
+                        "visual_type": "numInput"
+                    }
+                },
+                "PeriodAngle": {
+                    "type": "timeVal",
+                    "default_value": "1",
+                    "min_value": "1",
+                    "max_value": "60",
+                    "step": "1",
+                    "HMI": {
+                        "label": "PI: @altoTestPeriodAngleLabel",
+                        "description": "@helpAltoPeriodAngle",
+                        "visual_type": "timeSlider"
+                    }
+                },
+                "AlarmAngle": {
+                    "type": "float",
+                    "default_value": "3",
+                    "min_value": "0",
+                    "max_value": "10",
+                    "precision": 2,
+                    "step": "0.01",
+                    "HMI": {
+                        "label": "AI: @altoTestAlarmAngleLabel (deg)",
+                        "description": "@helpAltoAlarmAngle",
+                        "visual_type": "slider"
+                    }
+                },
+                "AlarmAngleHysteresis": {
+                    "type": "float",
+                    "default_value": "1.50",
+                    "min_value": "0",
+                    "max_value": "10",
+                    "precision": 2,
+                    "step": "0.01",
+                    "HMI": {
+                        "label": "AlAHyst: @altoAlarmAngleHysteresisLabel (deg)",
+                        "visual_type": "slider"
+                    }
+                }
+            }
+        },
+        "height_config": {
+            "required_fields": ["TotalHeightCm", "HeightH1", "HeightH2", "HeightLowerAlarm", "HeightUpperAlarm"],
+            "required_fields_help": "@altoDevHeightMissing",
+            "label": "@altoDevHeightConfigLabel",
+            "subtitle": "@altoDevHeightConfigHelp",
+            "default_state": "false",
+            "field_relationships": [
+                {
+                    "type": "lessThan",
+                    "field1": "HeightH1",
+                    "field2": "HeightH2",
+                    "margin": 0.01
+                },
+                {
+                    "type": "lessThan",
+                    "field1": "HeightLowerAlarm",
+                    "field2": "HeightUpperAlarm",
+                    "margin": 0.01
+                },
+                {
+                    "type": "lessThan",
+                    "field1": "WetVelocityV1",
+                    "field2": "WetVelocityV2",
+                    "margin": 0.01
+                },
+                {
+                    "type": "lessThan",
+                    "field1": "WetVelocityLowerAlarm",
+                    "field2": "WetVelocityUpperAlarm",
+                    "margin": 0.01
+                }
+            ],
+            "fields": {
+                "TotalHeightCm": {
+                    "type": "hex2",
+                    "default_value": "",
+                    "min_value": "1",
+                    "max_value": "65535",
+                    "HMI": {
+                        "label": "Ht — @altoDevHeightTotal (cm)",
+                        "visual_type": "numInput"
+                    }
+                },
+                "HeightH1": {
+                    "type": "float",
+                    "default_value": "",
+                    "min_value": "0",
+                    "max_value": "655.35",
+                    "precision": 2,
+                    "step": "0.01",
+                    "HMI": {
+                        "label": "H1 — @altoDevHeightLow (m)",
+                        "description": "@altoDevHeightLowHelp",
+                        "visual_type": "numInput"
+                    }
+                },
+                "HeightH2": {
+                    "type": "float",
+                    "default_value": "",
+                    "min_value": "0",
+                    "max_value": "655.35",
+                    "precision": 2,
+                    "step": "0.01",
+                    "HMI": {
+                        "label": "H2 — @altoDevHeightHigh (m)",
+                        "description": "@altoDevHeightHighHelp",
+                        "visual_type": "numInput"
+                    }
+                },
+                "HeightHysteresis": {
+                    "type": "float",
+                    "default_value": "0.10",
+                    "min_value": "0",
+                    "max_value": "10",
+                    "precision": 2,
+                    "step": "0.01",
+                    "HMI": {
+                        "label": "HystH — @altoDevHeightHysteresis (m)",
+                        "visual_type": "numInput"
+                    }
+                },
+                "HeightOccurrences": {
+                    "type": "hex1",
+                    "default_value": "1",
+                    "min_value": "1",
+                    "max_value": "255",
+                    "HMI": {
+                        "label": "OccH — @altoDevHeightOccurrences",
+                        "visual_type": "numInput"
+                    }
+                },
+                "HeightLowInterval": {
+                    "type": "timeVal",
+                    "default_value": "30",
+                    "min_value": "1",
+                    "max_value": "60",
+                    "step": "1",
+                    "HMI": {
+                        "label": "@altoDevHeightPeriodLow",
+                        "visual_type": "timeSlider",
+                        "allow_seconds": true
+                    }
+                },
+                "HeightMedInterval": {
+                    "type": "timeVal",
+                    "default_value": "20",
+                    "min_value": "1",
+                    "max_value": "60",
+                    "step": "1",
+                    "HMI": {
+                        "label": "@altoDevHeightPeriodMed",
+                        "visual_type": "timeSlider",
+                        "allow_seconds": true
+                    }
+                },
+                "HeightHighInterval": {
+                    "type": "timeVal",
+                    "default_value": "10",
+                    "min_value": "1",
+                    "max_value": "60",
+                    "step": "1",
+                    "HMI": {
+                        "label": "@altoDevHeightPeriodHigh",
+                        "visual_type": "timeSlider",
+                        "allow_seconds": true
+                    }
+                },
+                "HeightLowerAlarm": {
+                    "type": "float",
+                    "default_value": "",
+                    "min_value": "0",
+                    "max_value": "655.35",
+                    "precision": 2,
+                    "step": "0.01",
+                    "HMI": {
+                        "label": "@altoDevHeightAlarmLow (m)",
+                        "visual_type": "numInput"
+                    }
+                },
+                "HeightUpperAlarm": {
+                    "type": "float",
+                    "default_value": "",
+                    "min_value": "0",
+                    "max_value": "655.35",
+                    "precision": 2,
+                    "step": "0.01",
+                    "HMI": {
+                        "label": "@altoDevHeightAlarmHigh (m)",
+                        "visual_type": "numInput"
+                    }
+                },
+                "WetLevelAlarmGap": {
+                    "type": "float",
+                    "default_value": "0.05",
+                    "min_value": "0",
+                    "max_value": "10",
+                    "precision": 2,
+                    "step": "0.01",
+                    "HMI": {
+                        "label": "@altoDevHeightAlarmHysteresis (m)",
+                        "visual_type": "slider"
+                    }
+                },
+                "WetLevelAlarmCount": {
+                    "type": "hex1",
+                    "default_value": "1",
+                    "min_value": "1",
+                    "max_value": "255",
+                    "HMI": {
+                        "label": "@altoDevHeightAlarmOccurrences",
+                        "visual_type": "numInput"
+                    }
+                },
+                "WetVelocityV1": {
+                    "type": "float",
+                    "default_value": "0.10",
+                    "min_value": "-10",
+                    "max_value": "10",
+                    "precision": 2,
+                    "step": "0.01",
+                    "HMI": {
+                        "label": "V1: @altoSpeed1Label (m/h)",
+                        "visual_type": "slider"
+                    }
+                },
+                "WetVelocityV2": {
+                    "type": "float",
+                    "default_value": "0.50",
+                    "min_value": "-10",
+                    "max_value": "10",
+                    "precision": 2,
+                    "step": "0.01",
+                    "HMI": {
+                        "label": "V2: @altoSpeed2Label (m/h)",
+                        "visual_type": "slider"
+                    }
+                },
+                "WetVelocityGap": {
+                    "type": "float",
+                    "default_value": "0.02",
+                    "min_value": "0",
+                    "max_value": "10",
+                    "precision": 2,
+                    "step": "0.01",
+                    "HMI": {
+                        "label": "HystV: @altoSpeedHysteresisLabel (m/h)",
+                        "visual_type": "slider"
+                    }
+                },
+                "WetVelocityCount": {
+                    "type": "hex1",
+                    "default_value": "1",
+                    "min_value": "1",
+                    "max_value": "255",
+                    "HMI": {
+                        "label": "OccV: @altoSpeedOccurrencesLabel",
+                        "visual_type": "numInput"
+                    }
+                },
+                "WetVelocityLowerInterval": {
+                    "type": "timeVal",
+                    "default_value": "30",
+                    "min_value": "1",
+                    "max_value": "60",
+                    "step": "1",
+                    "HMI": {
+                        "label": "PV1: @altoSpeedPeriodLowLabel",
+                        "visual_type": "timeSlider",
+                        "allow_seconds": true
+                    }
+                },
+                "WetVelocityMiddleInterval": {
+                    "type": "timeVal",
+                    "default_value": "20",
+                    "min_value": "1",
+                    "max_value": "60",
+                    "step": "1",
+                    "HMI": {
+                        "label": "PV2: @altoSpeedPeriodMedLabel",
+                        "visual_type": "timeSlider",
+                        "allow_seconds": true
+                    }
+                },
+                "WetVelocityUpperInterval": {
+                    "type": "timeVal",
+                    "default_value": "10",
+                    "min_value": "1",
+                    "max_value": "60",
+                    "step": "1",
+                    "HMI": {
+                        "label": "PV3: @altoSpeedPeriodHighLabel",
+                        "visual_type": "timeSlider",
+                        "allow_seconds": true
+                    }
+                },
+                "WetVelocityLowerAlarm": {
+                    "type": "float",
+                    "default_value": "-0.50",
+                    "min_value": "-10",
+                    "max_value": "10",
+                    "precision": 2,
+                    "step": "0.01",
+                    "HMI": {
+                        "label": "AlVL: @altoAlarmSpeedLowLabel (m/h)",
+                        "visual_type": "slider"
+                    }
+                },
+                "WetVelocityUpperAlarm": {
+                    "type": "float",
+                    "default_value": "0.50",
+                    "min_value": "-10",
+                    "max_value": "10",
+                    "precision": 2,
+                    "step": "0.01",
+                    "HMI": {
+                        "label": "AlVH: @altoAlarmSpeedHighLabel (m/h)",
+                        "visual_type": "slider"
+                    }
+                },
+                "WetVelocityAlarmGap": {
+                    "type": "float",
+                    "default_value": "0.02",
+                    "min_value": "0",
+                    "max_value": "10",
+                    "precision": 2,
+                    "step": "0.01",
+                    "HMI": {
+                        "label": "AlVHyst: @altoAlarmSpeedHysteresisLabel (m/h)",
+                        "visual_type": "slider"
+                    }
+                },
+                "WetVelocityAlarmCount": {
+                    "type": "hex1",
+                    "default_value": "1",
+                    "min_value": "1",
+                    "max_value": "255",
+                    "HMI": {
+                        "label": "AlVOcc: @altoAlarmSpeedOccurrencesLabel",
+                        "visual_type": "numInput"
+                    }
+                },
+                "WetLevelBatchResolution": {
+                    "type": "float",
+                    "default_value": "0.001",
+                    "min_value": "0.001",
+                    "max_value": "1",
+                    "precision": 3,
+                    "step": "0.001",
+                    "HMI": {
+                        "label": "BResH: @altoDevHeightBatchResolution (m)",
+                        "visual_type": "slider"
+                    }
+                },
+                "WetMagnitudeBatchResolution": {
+                    "type": "hex2",
+                    "default_value": "1",
+                    "min_value": "1",
+                    "max_value": "65535",
+                    "HMI": {
+                        "label": "BResM: @altoBatchMagnitudeResolutionLabel",
+                        "visual_type": "numInput"
+                    }
+                },
+                "WetVelocityBatchResolution": {
+                    "type": "float",
+                    "default_value": "0.001",
+                    "min_value": "0.001",
+                    "max_value": "1",
+                    "precision": 3,
+                    "step": "0.001",
+                    "HMI": {
+                        "label": "BResV: @altoBatchSpeedResolutionLabel (m/h)",
+                        "visual_type": "slider"
+                    }
+                },
+                "WetTiltInterval": {
+                    "type": "timeVal",
+                    "default_value": "1",
+                    "min_value": "1",
+                    "max_value": "60",
+                    "step": "1",
+                    "HMI": {
+                        "label": "PI: @altoTestPeriodAngleLabel",
+                        "description": "@helpAltoPeriodAngle",
+                        "visual_type": "timeSlider"
+                    }
+                },
+                "WetTiltThreshold": {
+                    "type": "float",
+                    "default_value": "3",
+                    "min_value": "0",
+                    "max_value": "10",
+                    "precision": 2,
+                    "step": "0.01",
+                    "HMI": {
+                        "label": "AI: @altoTestAlarmAngleLabel (deg)",
+                        "description": "@helpAltoAlarmAngle",
+                        "visual_type": "slider"
+                    }
+                },
+                "WetTiltGap": {
+                    "type": "float",
+                    "default_value": "1.50",
+                    "min_value": "0",
+                    "max_value": "10",
+                    "precision": 2,
+                    "step": "0.01",
+                    "HMI": {
+                        "label": "AlAHyst: @altoAlarmAngleHysteresisLabel (deg)",
+                        "visual_type": "slider"
+                    }
+                }
+            }
+        },
+        "group_relationships": [
+            {
+                "type": "exclusive",
+                "groups": [
+                    "alto_config",
+                    "height_config"
+                ],
+                "allow_none": true
+            }
+        ],
+        "cfg_block": [
+            ["11 50 0050 F2 2A 05 00 001803FB 00001E7F (Distance1) (Distance2) (DistanceHysteresis) (DistanceOccurrences) (PeriodLow) (PeriodMed) (PeriodHigh) (AlarmLow) (AlarmHigh) (AlarmDistanceHysteresis) (AlarmDistanceOccurrences)", "@cfgCommentAltoDistance"],
+            ["11 50 0050 F2 27 05 00 0201FC00 00FF0180 (BatchDistanceResolution) (BatchMagnitudeResolution) (Speed1) (Speed2) (SpeedHysteresis) (SpeedOccurrences) (SpeedPeriodLow) (SpeedPeriodMed) (SpeedPeriodHigh) (BatchSpeedResolution)", "@cfgCommentAltoSpeed"],
+            ["11 50 0050 F2 23 05 00 01E60004 0F10E000 (PeriodAngle) (AlarmAngle) (AlarmAngleHysteresis) (SpeedPeriodLow) (AlarmSpeedLow) (AlarmSpeedHigh) (AlarmSpeedHysteresis) (AlarmSpeedOccurrences)", "@cfgCommentAltoAlarms"],
+            ["71 05 000C 8005 21 (TotalHeightCm)", "@cfgCommentAltoDevHeightWriteHt"],
+            ["11 50 0050 F2 2A 05 01 001803FB 00001E7F (HeightH1) (HeightH2) (HeightHysteresis) (HeightOccurrences) (HeightLowInterval) (HeightMedInterval) (HeightHighInterval) (HeightLowerAlarm) (HeightUpperAlarm) (WetLevelAlarmGap) (WetLevelAlarmCount)", "@cfgCommentAltoDevHeightConfig"],
+            ["11 50 0050 F2 27 05 01 0201FC00 00FF0180 (WetLevelBatchResolution) (WetMagnitudeBatchResolution) (WetVelocityV1) (WetVelocityV2) (WetVelocityGap) (WetVelocityCount) (WetVelocityLowerInterval) (WetVelocityMiddleInterval) (WetVelocityUpperInterval) (WetVelocityBatchResolution)", "@cfgCommentAltoDevHeightSpeed"],
+            ["11 50 0050 F2 23 05 01 01E60004 0F10E000 (WetTiltInterval) (WetTiltThreshold) (WetTiltGap) (WetVelocityLowerInterval) (WetVelocityLowerAlarm) (WetVelocityUpperAlarm) (WetVelocityAlarmGap) (WetVelocityAlarmCount)", "@cfgCommentAltoDevHeightAlarms"]
+        ]
+    }
+}

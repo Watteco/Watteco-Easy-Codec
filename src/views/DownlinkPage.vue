@@ -235,6 +235,11 @@
                 </div>
               </div>
 
+              <p
+                v-if="paramGroupChecked[groupName] && paramGroup.required_fields_help && !requiredFieldsAreValid(paramGroup)"
+                role="status"
+                class="ion-padding-horizontal"
+              >{{ paramGroup.required_fields_help }}</p>
               <!-- Dynamic fields -->
               <ul v-show="subcategoryVisible[groupName] && paramGroupChecked[groupName] && hasUserVisibleFields(paramGroup.fields)">
                 <ion-card v-for="(param, paramName) in paramGroup.fields" 
@@ -342,9 +347,22 @@
                       @update:value="onParamChange($event, 'general_params', groupName, paramName)"
                     />
 
+                    <template v-if="paramGroup.required_fields?.includes(String(paramName))">
+                      <ion-input
+                        type="number"
+                        :label="param.HMI?.label"
+                        label-placement="stacked"
+                        :value="param.selectedValue ?? ''"
+                        :min="param.min_value"
+                        :max="param.max_value"
+                        :step="param.step ?? 1"
+                        @ionInput="onParamChange({ newValue: $event.detail.value ?? '' }, 'general_params', groupName, paramName)"
+                      />
+                    </template>
+
                     <!-- Using the NumInput component -->
                     <num-input
-                      v-if="param.HMI?.visual_type === 'numInput' && param.type !== 'float'"
+                      v-if="param.HMI?.visual_type === 'numInput' && param.type !== 'float' && !paramGroup.required_fields?.includes(String(paramName))"
                       :label="param.HMI?.label"     
                       :unit="param.HMI?.unit"
                       :value="param.selectedValue"
@@ -358,7 +376,7 @@
 
                     <!-- Using the FloatInput component -->
                     <float-input
-                      v-if="param.HMI?.visual_type === 'numInput' && param.type === 'float'"
+                      v-if="param.HMI?.visual_type === 'numInput' && param.type === 'float' && !paramGroup.required_fields?.includes(String(paramName))"
                       :label="param.HMI?.label"     
                       :value="param.selectedValue"
                       :min="parseFloat(param.min_value)"
@@ -1957,12 +1975,15 @@ import { useDeveloperMode } from '@/composables/useDeveloperMode';
 import type { LanguageCode, Translations } from '@/types/localization';
 import { getProductConfigurationFile, getProductDisplayName } from '@/utils/productMeasurements';
 import {
+  WEB_PREVIEW_QUERY_KEY,
   WEB_SENSOR_QUERY_KEY,
   buildWebConfigurationShareUrl,
   createEasyCodecSelectionMessage,
   findProductByLinkIdentifier,
   getEmbeddingParentOrigin,
   getProductLinkIdentifier,
+  isPreviewProduct,
+  listWebProducts,
   readProductLinkIdentifier,
 } from '@/utils/webProductLink';
 import {
@@ -2088,6 +2109,9 @@ interface SensorParameterGroup {
   default_state?: string;
   mandatory?: boolean | string;
   fields?: Record<string, SensorParameter>;
+  required_fields?: string[];
+  required_fields_help?: string;
+  field_relationships?: { type: string; field1: string; field2: string; margin?: number }[];
   [property: string]: unknown;
 }
 
@@ -2184,7 +2208,11 @@ watch(
 );
 
 // Reactive variables to store application state
-const availableProducts = ref<Product[]>([]); // Stores the list of available products
+const catalogProducts = ref<Product[]>([]);
+const showPreviewProducts = computed(() => route.query[WEB_PREVIEW_QUERY_KEY] === '1');
+const availableProducts = computed(() => (
+  isNativeApp ? catalogProducts.value : listWebProducts(catalogProducts.value, showPreviewProducts.value)
+));
 const categorizedProducts = computed<Record<string, Product[]>>(() => {
   const categories: Record<string, Product[]> = {};
   availableProducts.value.forEach(product => {
@@ -2311,6 +2339,27 @@ const isParameterVisible = (
     : isPatternReportingFieldVisible(context, String(paramName), fields);
 };
 
+const requiredFieldsAreValid = (group: SensorParameterGroup): boolean => {
+  const required = group.required_fields ?? [];
+  const fields = group.fields ?? {};
+  for (const name of required) {
+    const field = fields[name];
+    if (!field?.selectedValue?.trim()) return false;
+    const value = Number(field.selectedValue);
+    if (!Number.isFinite(value) || value < Number(field.min_value) || value > Number(field.max_value)) {
+      return false;
+    }
+    if (field.type.startsWith('hex') && !Number.isInteger(value)) return false;
+  }
+  return (group.field_relationships ?? []).every(({ type, field1, field2, margin }) => {
+    if (!required.includes(field1) || !required.includes(field2)) return true;
+    const delta = Number(fields[field2].selectedValue) - Number(fields[field1].selectedValue);
+    if (type === 'lessThan') return delta + 1e-9 >= (margin ?? 0.01);
+    if (type === 'greaterThan') return -delta + 1e-9 >= (margin ?? 0.01);
+    return true;
+  });
+};
+
 const shouldIncludeConfiguredFrame = (
   bigGroupName: string,
   frame: string,
@@ -2323,8 +2372,12 @@ const shouldIncludeConfiguredFrame = (
     : [String(onlyGroupName)];
 
   return groupNames.every(groupName => {
+    const group = section[groupName] as SensorParameterGroup | undefined;
+    if (group?.required_fields?.length &&
+        Object.keys(group.fields ?? {}).some(name => frame.includes(`(${name})`)) &&
+        !requiredFieldsAreValid(group)) return false;
     const context = findPatternReportingContext(section, groupName);
-    const fields = (section[groupName] as SensorParameterGroup | undefined)?.fields as
+    const fields = group?.fields as
       | Record<string, PatternReportingField>
       | undefined;
     return !context || !fields || shouldIncludePatternReportingFrame(context, frame, fields);
@@ -2524,7 +2577,7 @@ const loadAvailableProducts = async () => {
     const response = await axios.get<AvailableProductList>(
       `${import.meta.env.BASE_URL}config/AvailableProductList.json` + generateCacheBuster()
     );
-    availableProducts.value = response.data.products.filter(product => 
+    catalogProducts.value = response.data.products.filter(product =>
       product.apps && product.apps.includes("EasyCodec")
     );
     const selectToStartText = localize("@selectToStart");
@@ -2568,7 +2621,7 @@ const publishWebProductSelection = async (
     });
   }
 
-  if (typeof window === 'undefined' || window.parent === window) return;
+  if (isPreviewProduct(product) || typeof window === 'undefined' || window.parent === window) return;
   const parentOrigin = getEmbeddingParentOrigin(document.referrer);
   if (!parentOrigin) return;
 
@@ -2580,6 +2633,14 @@ const publishWebProductSelection = async (
 
 const selectWebSensorFromRoute = async (): Promise<void> => {
   if (isNativeApp || !pageInitialized.value) return;
+
+  const currentProduct = catalogProducts.value.find(product => product.file === selectedSensor.value);
+  if (!showPreviewProducts.value && currentProduct && isPreviewProduct(currentProduct)) {
+    selectedSensor.value = '';
+    sensorConfig.value = null;
+    sensorConfigLoaded.value = false;
+    sensorImage.value = '';
+  }
 
   const token = readSharedConfigurationToken(route.hash);
   if (token) {
@@ -2616,7 +2677,7 @@ watch(ble.productReference, (productReference) => {
 });
 
 watch(
-  [() => route.query[WEB_SENSOR_QUERY_KEY], () => route.hash],
+  [showPreviewProducts, () => route.query[WEB_SENSOR_QUERY_KEY], () => route.hash],
   () => void selectWebSensorFromRoute(),
 );
 
@@ -2701,12 +2762,14 @@ const initializeStates = (config: SensorStateConfig) => {
 
 // Load configuration for a specific sensor
 const loadSensorConfig = async (sensorFile: string) => {
+  if (!isNativeApp && !findProductByLinkIdentifier(availableProducts.value, sensorFile)) return false;
   const loadSequence = ++sensorConfigLoadSequence;
   sensorConfigLoading.value = true;
 
   try {
     const response = await axios.get(`${import.meta.env.BASE_URL}config/${sensorFile}.json` + generateCacheBuster());
     if (loadSequence !== sensorConfigLoadSequence) return false;
+    if (!isNativeApp && !findProductByLinkIdentifier(availableProducts.value, sensorFile)) return false;
 
     // Prepare the next configuration before touching the rendered state. Vue then
     // applies the reset and replacement in the same render cycle, avoiding a blank page.
@@ -2896,7 +2959,16 @@ const updateOutput = () => {
     });
   });
   if (outputArea) {
-    outputArea.innerHTML = outputFrameTxt.trim() === "" ? localize("@selectAtLeastOneMode") : outputFrameTxt;
+    if (outputFrameTxt.trim()) {
+      outputArea.innerHTML = outputFrameTxt;
+    } else {
+      const incompleteGroup = Object.entries(sensorConfig.value.general_params ?? {}).find(([name, candidate]) => {
+        const group = candidate as SensorParameterGroup;
+        return paramGroupChecked.value[name] && group?.required_fields_help && !requiredFieldsAreValid(group);
+      });
+      const group = incompleteGroup?.[1] as SensorParameterGroup | undefined;
+      outputArea.textContent = group?.required_fields_help ?? localize("@selectAtLeastOneMode");
+    }
   }
   framesAvailable.value = outputFrameTxt.trim() !== "";
   if (defaultConfigurationPreviewVisible.value || currentConfigurationPreviewVisible.value) {
@@ -3081,7 +3153,9 @@ const onParamChange = (
   if (sensorConfig.value[bigGroupName][groupName]) {
     if (sensorConfig.value[bigGroupName][groupName].fields[paramName]) {
       let newVal = "0";
-      if (event.newValue || event.newValue === false || event.newValue === 0) {
+      if (event.newValue === '' && sensorConfig.value[bigGroupName][groupName].required_fields?.includes(String(paramName))) {
+        newVal = '';
+      } else if (event.newValue || event.newValue === false || event.newValue === 0) {
         newVal = event.newValue.toString();
       } else if (event.detail?.value) {
         newVal = `${event.detail.value.lower} ${event.detail.value.upper}`;
@@ -3126,6 +3200,8 @@ const enforceFieldRelationships = (
     allRelationships.forEach(relationship => {
       const fields = sensorConfig.value[bigGroupName][groupName].fields;
       
+      if (group.required_fields?.includes(relationship.field1) &&
+          group.required_fields?.includes(relationship.field2)) return;
       if (relationship.type === 'lessThan' || relationship.type === 'greaterThan') {
         const lessField = relationship.type === 'lessThan' ? fields[relationship.field1] : fields[relationship.field2];
         const greaterField = relationship.type === 'lessThan' ? fields[relationship.field2] : fields[relationship.field1];
@@ -3881,11 +3957,12 @@ const buildCurrentConfigurationShareUrl = (): string | null => {
 
   const token = encodeSharedConfiguration(configuration);
   const hash = buildSharedConfigurationHash(token);
+  const product = findProductByLinkIdentifier(availableProducts.value, configuration.product.configurationFile);
   return buildWebConfigurationShareUrl(
     window.location.href,
     configuration.product.configurationFile,
     hash,
-    window.parent === window ? '' : document.referrer,
+    window.parent === window || (product && isPreviewProduct(product)) ? '' : document.referrer,
   );
 };
 

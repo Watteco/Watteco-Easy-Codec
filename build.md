@@ -86,6 +86,26 @@ a déjà été validé :
 .\deployToProd.ps1 -SkipBuild
 ```
 
+### Mettre à jour uniquement les configurations en production
+
+Pour publier un JSON depuis `public/config/` avec le même accès SFTP :
+
+```powershell
+.\deployToProd.ps1 -ConfigFiles "50-70-236-999-Alt'o-Dev.json"
+```
+
+Si tu ajoutes un capteur ou modifies sa fiche dans le catalogue, inclus aussi le catalogue :
+
+```powershell
+.\deployToProd.ps1 -ConfigFiles "50-70-236-999-Alt'o-Dev.json", "AvailableProductList.json"
+```
+
+Le script valide les JSON, liste les fichiers à envoyer et demande confirmation.
+Il sauvegarde les fichiers qu’il remplace dans `config/` sous le dossier de sauvegarde,
+puis publie le catalogue en dernier s’il est sélectionné. Seuls les fichiers nommés
+sont transférés. Aucun build ni changement de version de l’application n’est nécessaire.
+Recharge la page web pour lire le catalogue à jour.
+
 ## iOS / Capacitor
 
 La plateforme iOS est maintenant présente dans le projet.

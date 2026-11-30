@@ -4,6 +4,8 @@
     [switch]$SkipBuild,
     [switch]$ScanHostKey,
     [switch]$ListRemote,
+    [ValidateNotNullOrEmpty()]
+    [string[]]$ConfigFiles,
     [string]$BackupId,
     [ValidateRange(1, 20)]
     [int]$MaxBackups = 2
@@ -26,15 +28,21 @@ if ($PSVersionTable.PSEdition -eq "Core" -and $env:WINDIR) {
                 }
             } else {
                 $ForwardedArguments.Add("-$($Entry.Key)")
-                $ForwardedArguments.Add([string]$Entry.Value)
+                $QuotedValues = @($Entry.Value | ForEach-Object { "'" + ([string]$_).Replace("'", "''") + "'" })
+                $ForwardedArguments.Add(($QuotedValues -join ","))
             }
         }
 
+        # -File cannot bind array arguments. Encode the command so paths and
+        # config filenames (including apostrophes) survive the relaunch.
+        $QuotedScriptPath = "'" + $PSCommandPath.Replace("'", "''") + "'"
+        $Command = "& $QuotedScriptPath $($ForwardedArguments -join ' ')`nexit `$LASTEXITCODE"
+        $EncodedCommand = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($Command))
         & $WindowsPowerShell `
             -NoProfile `
             -ExecutionPolicy Bypass `
-            -File $PSCommandPath `
-            @ForwardedArguments
+            -OutputFormat Text `
+            -EncodedCommand $EncodedCommand
         exit $LASTEXITCODE
     }
 }
@@ -165,6 +173,63 @@ function New-TransferOptions {
     $Options.TransferMode = [WinSCP.TransferMode]::Binary
     $Options.PreserveTimestamp = $true
     return $Options
+}
+
+function Get-ConfigFilesForDeployment {
+    param([string[]]$Names)
+    $ConfigRoot = Join-Path $PSScriptRoot "public\config"
+    $Files = foreach ($Name in ($Names | Select-Object -Unique)) {
+        if ($Name.IndexOfAny([IO.Path]::GetInvalidFileNameChars()) -ge 0 -or
+            [IO.Path]::GetExtension($Name) -ine ".json" -or $Name -ne $Name.Trim()) {
+            Stop-Deployment "Indiquez uniquement des noms de fichiers JSON dans public/config : '$Name'."
+        }
+        $Path = Join-Path $ConfigRoot $Name
+        if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
+            Stop-Deployment "Configuration locale introuvable : $Path"
+        }
+        try {
+            $Json = Get-Content -LiteralPath $Path -Encoding UTF8 -Raw | ConvertFrom-Json
+            if ($Json -isnot [pscustomobject]) { throw "Un objet JSON est attendu." }
+        } catch {
+            Stop-Deployment "Configuration JSON invalide dans '$Name' : $($_.Exception.Message)"
+        }
+        Get-Item -LiteralPath $Path
+    }
+
+    # Publish product references after their configuration files are available.
+    $Files | Sort-Object { $_.Name -ieq "AvailableProductList.json" }
+}
+
+function Send-ConfigFiles {
+    param($Session, [IO.FileInfo[]]$Files)
+
+    $RemoteSitePath = Get-RemoteSitePath -Session $Session
+    $RemoteConfigPath = Join-RemotePath -Parent $RemoteSitePath -Child "config"
+    if (-not $Session.FileExists((Join-RemotePath -Parent $RemoteSitePath -Child "index.html")) -or
+        -not $Session.GetFileInfo($RemoteConfigPath).IsDirectory) {
+        Stop-Deployment "Dossier de configuration EasyCodec introuvable : $RemoteConfigPath"
+    }
+
+    $BackupId = "$(Get-Date -Format 'yyyyMMdd-HHmmss')-$([guid]::NewGuid().ToString('N'))"
+    $BackupPath = Join-Path (Join-Path $Script:BackupRoot "config") $BackupId
+    $Options = New-TransferOptions
+    foreach ($File in $Files) {
+        $RemoteFile = Join-RemotePath -Parent $RemoteConfigPath -Child $File.Name
+        if ($Session.FileExists($RemoteFile)) {
+            New-Item -ItemType Directory -Path $BackupPath -Force | Out-Null
+            $Session.GetFileToDirectory($RemoteFile, $BackupPath, $false, $Options) | Out-Null
+        }
+    }
+    if (Test-Path -LiteralPath $BackupPath -PathType Container) {
+        Write-Host "Sauvegarde des configurations précédentes : $BackupPath"
+    }
+
+    $Options.PreserveTimestamp = $false
+    $Options.ResumeSupport.State = [WinSCP.TransferResumeSupportState]::On
+    foreach ($File in $Files) {
+        $Session.PutFileToDirectory($File.FullName, $RemoteConfigPath, $false, $Options) | Out-Null
+        Write-Host "Publié : config/$($File.Name)"
+    }
 }
 
 function Receive-RemoteSite {
@@ -333,6 +398,13 @@ function Restore-Backup {
     }
 }
 
+if ($ConfigFiles) {
+    if ($Revert -or $ListBackups -or $SkipBuild -or $ScanHostKey -or $ListRemote -or $BackupId) {
+        Stop-Deployment "Utilisez -ConfigFiles seul pour publier des configurations."
+    }
+    $FilesToDeploy = @(Get-ConfigFilesForDeployment -Names $ConfigFiles)
+}
+
 if (-not (Test-Path -LiteralPath $ConfigFile -PathType Leaf)) {
     Stop-Deployment "Fichier de configuration introuvable : $ConfigFile`nCopiez $ExampleConfigFile vers deploy.config.ps1 puis renseignez les valeurs."
 }
@@ -374,6 +446,22 @@ if ($ScanHostKey) {
 
 Assert-RequiredText -Name "SftpPassword" -Value $Script:SftpPassword
 Assert-RequiredText -Name "SshHostKeyFingerprint" -Value $Script:SshHostKeyFingerprint
+
+if ($ConfigFiles) {
+    Write-Host "Fichiers à publier dans $($Script:RemotePath)/config :"
+    foreach ($File in $FilesToDeploy) { Write-Host " - $($File.Name)" }
+    if ((Read-Host "Publier ces configurations ? Tapez OUI") -ne "OUI") {
+        Write-Host "Publication annulée."
+        exit 0
+    }
+    $Session = Open-SftpSession
+    try {
+        Send-ConfigFiles -Session $Session -Files $FilesToDeploy
+    } finally {
+        $Session.Dispose()
+    }
+    exit 0
+}
 
 if ($ListRemote) {
     $Session = Open-SftpSession
