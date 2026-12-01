@@ -45,7 +45,41 @@
               v-if="sensorImage" 
               :image="sensorImage" 
               :alt-text="selectedSensor" 
-            />
+              :points="sensorImagePoints"
+              :close-label="localize('@closeLabel')"
+            >
+              <template #editor="{ field }">
+                <template v-if="activeSensorDiagram && activeSensorDiagram.group.fields?.[field]">
+                  <ion-input
+                    v-if="activeSensorDiagram.group.height_range?.reference_field === field"
+                    mode="md"
+                    fill="outline"
+                    type="text"
+                    inputmode="decimal"
+                    label-placement="stacked"
+                    :label="activeSensorDiagram.group.fields[field].HMI.label"
+                    :value="heightReferenceValue(activeSensorDiagram.group.fields[field])"
+                    @ionInput="onHeightReferenceInput($event.detail.value ?? '', activeSensorDiagram.name, field)"
+                  />
+                  <time-slider
+                    v-else-if="activeSensorDiagram.group.fields[field].type === 'timeVal'"
+                    v-bind="generalTimeSliderProps(activeSensorDiagram.group.fields[field])"
+                    :group-name="activeSensorDiagram.name"
+                    :param-name="field"
+                    @update:value="onParamChange($event, 'general_params', activeSensorDiagram.name, field)"
+                    @update:units="onToggleChange($event, 'general_params', activeSensorDiagram.name, field)"
+                  />
+                  <float-input
+                    v-else
+                    v-bind="generalFloatSliderProps(activeSensorDiagram.group.fields[field], activeSensorDiagram.name, field)"
+                    :localize="localize"
+                    :group-name="activeSensorDiagram.name"
+                    :param-name="field"
+                    @update:value="onParamChange($event, 'general_params', activeSensorDiagram.name, field)"
+                  />
+                </template>
+              </template>
+            </sensor-image>
           </ion-card-content>
         </ion-card>
 
@@ -250,19 +284,9 @@
                     <!-- Using the TimeSlider component -->
                     <time-slider
                       v-if="param.HMI?.visual_type === 'timeSlider' || param.HMI?.visual_type === 'timeSliderHHMM'"
-                      :label="param.HMI?.label"
-                      :min="param.min_value"
-                      :max="param.max_value"
-                      :value="param.selectedValue"
-                      :step="param.step ?? 1"
-                      :max-duration="param.dynamicMaxValue"
-                      :allow-seconds="param.HMI?.allow_seconds === true"
-                      :seconds-min="param.HMI?.seconds_min ?? 1"
-                      :seconds-step="param.HMI?.seconds_step ?? 1"
-                      :time-steps="param.HMI?.time_steps"
+                      v-bind="generalTimeSliderProps(param)"
                       :groupName="groupName"
                       :paramName="paramName"
-                      :outputFormat="param.HMI?.outputFormat"
                       @update:value="onParamChange($event, 'general_params', groupName, paramName)"
                       @update:units="onToggleChange($event, 'general_params', groupName, paramName)"
                     />
@@ -353,21 +377,16 @@
                       inputmode="decimal"
                       :label="param.HMI?.label"
                       label-placement="stacked"
-                      :value="param.heightReferenceInput ?? (param.selectedValue ? String(Number(param.selectedValue) / 100) : '')"
+                      :value="heightReferenceValue(param)"
                       @ionInput="onHeightReferenceInput($event.detail.value ?? '', groupName, paramName)"
                     />
                     <template v-else-if="paramGroup.required_fields?.includes(String(paramName))">
                       <float-input
                         v-if="param.HMI?.visual_type === 'slider' && paramGroup.height_range?.fields.includes(String(paramName))"
-                        :label="param.HMI?.label"
-                        :value="param.selectedValue"
-                        :min="heightSliderRanges[groupName]?.[paramName]?.min ?? 0"
-                        :max="heightSliderRanges[groupName]?.[paramName]?.max ?? 1"
-                        :disabled="!heightSliderRanges[groupName]?.[paramName]"
+                        v-bind="generalFloatSliderProps(param, groupName, paramName)"
                         :groupName="groupName"
                         :paramName="paramName"
                         :localize="localize"
-                        preserve-value
                         @update:value="onParamChange($event, 'general_params', groupName, paramName)"
                       />
                       <ion-input
@@ -430,12 +449,7 @@
                     <!-- Using the FloatInput component via slider visual_type -->
                     <float-input
                       v-if="param.HMI?.visual_type === 'slider' && param.type === 'float' && !paramGroup.required_fields?.includes(String(paramName))"
-                      :label="param.HMI?.label"
-                      :value="param.selectedValue"
-                      :min="parseFloat(param.min_value)"
-                      :max="parseFloat(param.max_value)"
-                      :step="param.step ? parseFloat(param.step) : 0.01"
-                      :precision="param.precision ? parseInt(param.precision) : 2"
+                      v-bind="generalFloatSliderProps(param, groupName, paramName)"
                       :groupName="groupName"
                       :paramName="paramName"
                       :localize="localize"
@@ -2039,7 +2053,7 @@ import type {
 } from '@/utils/BLE/appFrames';
 import { presentAuthorizationDeniedAlert } from '@/utils/authorizationAlert';
 import { appVersion } from '@/utils/appVersion';
-import { encodeTimeValueHex, timeValueToSeconds } from '@/utils/timeValue';
+import { encodeTimeValueHex, formatTimeValue, timeValueToSeconds } from '@/utils/timeValue';
 import { encodeHexFrameValue } from '@/utils/configurationFrameValue';
 import { heightReferenceToCentimetres, heightThresholdRange, heightThresholdSliderRange } from '@/utils/heightThresholds';
 import {
@@ -2125,7 +2139,10 @@ interface SensorParameter {
   enabled_by?: string;
   selectedValue?: string;
   heightReferenceInput?: string;
+  min_value?: string | number;
   max_value?: string | number;
+  step?: string | number;
+  precision?: string | number;
   originalMaxValue?: string | number;
   dynamicMaxValue?: string | number;
   [property: string]: unknown;
@@ -2135,6 +2152,7 @@ interface SensorParameterGroup {
   label?: string;
   subtitle?: string;
   image_when_enabled?: string;
+  image_points?: { field: string; x: number; y: number; anchor?: 'left' | 'right'; unit?: string; caption?: string }[];
   default_state?: string;
   mandatory?: boolean | string;
   fields?: Record<string, SensorParameter>;
@@ -2411,6 +2429,39 @@ const heightSliderRanges = computed(() => {
   }
   return ranges;
 });
+
+const heightReferenceValue = (param: SensorParameter) =>
+  param.heightReferenceInput ?? (param.selectedValue ? String(Number(param.selectedValue) / 100) : '');
+
+const generalTimeSliderProps = (param: SensorParameter) => ({
+  label: param.HMI?.label,
+  min: param.min_value,
+  max: param.max_value,
+  value: param.selectedValue,
+  step: param.step ?? 1,
+  maxDuration: param.dynamicMaxValue,
+  allowSeconds: param.HMI?.allow_seconds === true,
+  secondsMin: param.HMI?.seconds_min ?? 1,
+  secondsStep: param.HMI?.seconds_step ?? 1,
+  timeSteps: param.HMI?.time_steps,
+  outputFormat: param.HMI?.outputFormat,
+});
+
+const generalFloatSliderProps = (param: SensorParameter, groupName: string | number, field: string | number) => {
+  const group = sensorConfig.value?.general_params?.[groupName] as SensorParameterGroup | undefined;
+  const preserveValue = group?.height_range?.fields.includes(String(field)) === true;
+  const range = heightSliderRanges.value[groupName]?.[field];
+  return {
+    label: param.HMI?.label,
+    value: param.selectedValue,
+    min: preserveValue ? range?.min ?? 0 : parseFloat(String(param.min_value)),
+    max: preserveValue ? range?.max ?? 1 : parseFloat(String(param.max_value)),
+    step: param.step ? parseFloat(String(param.step)) : 0.01,
+    precision: param.precision ? parseInt(String(param.precision)) : 2,
+    preserveValue,
+    disabled: preserveValue && !range,
+  };
+};
 
 const requiredFieldsAreValid = (group: SensorParameterGroup): boolean => {
   const required = group.required_fields ?? [];
@@ -2912,14 +2963,44 @@ const findSensorImage = (config: SensorImageConfig | null | undefined): string =
   return '';
 };
 
-const sensorImage = computed(() => {
+const activeSensorDiagram = computed(() => {
   const groups = sensorConfig.value?.general_params as Record<string, SensorParameterGroup> | undefined;
-  if (generalChecked.value && groups) {
-    for (const [name, group] of Object.entries(groups)) {
-      if (paramGroupChecked.value[name] && group?.image_when_enabled) return group.image_when_enabled;
-    }
-  }
-  return findSensorImage(sensorConfig.value);
+  if (!generalChecked.value || !groups) return undefined;
+  const active = Object.entries(groups).find(([name, group]) => paramGroupChecked.value[name] && group?.image_when_enabled);
+  return active ? { name: active[0], group: active[1] } : undefined;
+});
+
+const sensorImage = computed(() => activeSensorDiagram.value?.group.image_when_enabled ?? findSensorImage(sensorConfig.value));
+
+const sensorImagePoints = computed(() => {
+  const diagram = activeSensorDiagram.value;
+  if (!diagram) return [];
+  const { name, group } = diagram;
+  return (group.image_points ?? []).flatMap(point => {
+    const param = group.fields?.[point.field];
+    if (!param) return [];
+
+    const isReference = group.height_range?.reference_field === point.field;
+    const isDuration = param.type === 'timeVal';
+    const raw = param.selectedValue?.trim();
+    const value = Number(raw) / (isReference ? 100 : 1);
+    const slider = isReference || isDuration ? undefined : generalFloatSliderProps(param, name, point.field);
+    const disabled = slider?.disabled ?? false;
+    const invalid = !disabled && (!raw || (isReference && !heightRanges.value[name]) ||
+      (slider !== undefined && (value < slider.min || value > slider.max)));
+    const formattedValue = isDuration ? formatTimeValue(raw) : new Intl.NumberFormat(
+      currentLanguage.value.replace('_', '-'),
+      { maximumFractionDigits: isReference ? 2 : slider?.precision ?? 2 },
+    ).format(value);
+
+    return [{
+      ...point,
+      label: param.HMI?.label ?? point.field,
+      value: !raw ? '—' : point.unit ? `${formattedValue} ${point.unit}` : formattedValue,
+      disabled,
+      invalid,
+    }];
+  });
 });
 
 // Initialize default values for sensor parameters

@@ -7,6 +7,15 @@
             "label": "@altoDevDistanceModeLabel",
             "subtitle": "@altoDevDistanceModeHelp",
             "image_when_enabled": "img/altoDist.png",
+            "image_points": [
+                { "field": "Distance1", "x": 39.2, "y": 22, "anchor": "left", "unit": "m" },
+                { "field": "Distance2", "x": 79, "y": 22, "anchor": "right", "unit": "m" },
+                { "field": "PeriodLow", "x": 25.6, "y": 62 },
+                { "field": "PeriodMed", "x": 56, "y": 62 },
+                { "field": "PeriodHigh", "x": 90.8, "y": 62 },
+                { "field": "AlarmLow", "x": 25.3, "y": 83, "anchor": "right", "unit": "m" },
+                { "field": "AlarmHigh", "x": 81.7, "y": 83, "anchor": "right", "unit": "m" }
+            ],
             "default_state": "true",
             "field_relationships": [
                 {
@@ -415,6 +424,16 @@
             "label": "@altoDevHeightConfigLabel",
             "subtitle": "@altoDevHeightConfigHelp",
             "image_when_enabled": "img/altoHeight.png",
+            "image_points": [
+                { "field": "TotalHeightCm", "x": 56, "y": 83, "unit": "m", "caption": "Ht" },
+                { "field": "HeightH1", "x": 79, "y": 22, "anchor": "right", "unit": "m" },
+                { "field": "HeightH2", "x": 39.2, "y": 22, "anchor": "left", "unit": "m" },
+                { "field": "HeightLowInterval", "x": 90.8, "y": 62 },
+                { "field": "HeightMedInterval", "x": 56, "y": 62 },
+                { "field": "HeightHighInterval", "x": 25.6, "y": 62 },
+                { "field": "HeightLowerAlarm", "x": 81.7, "y": 83, "anchor": "right", "unit": "m" },
+                { "field": "HeightUpperAlarm", "x": 25.3, "y": 83, "anchor": "right", "unit": "m" }
+            ],
             "default_state": "false",
             "field_relationships": [
                 {
