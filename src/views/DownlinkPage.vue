@@ -229,14 +229,14 @@
                 <div class="header-toggle" @click.stop>
                 <ion-toggle
                   :checked="paramGroupChecked[groupName] || false"
-                  :disabled="isMandatoryGroup('general_params', groupName)"
+                  :disabled="isGroupToggleDisabled('general_params', groupName)"
                   @ionChange="onParamGroupCheckedChange($event, groupName, 'general_params')"
                 />
                 </div>
               </div>
 
               <p
-                v-if="paramGroupChecked[groupName] && paramGroup.required_fields_help && !requiredFieldsAreValid(paramGroup)"
+                v-if="!paramGroup.height_range && paramGroupChecked[groupName] && paramGroup.required_fields_help && !requiredFieldsAreValid(paramGroup)"
                 role="status"
                 class="ion-padding-horizontal"
               >{{ paramGroup.required_fields_help }}</p>
@@ -285,7 +285,7 @@
                     <check-box
                       v-if="param.HMI?.visual_type === 'checkbox'"
                       :label="param.HMI?.label"
-                      :value="param.selectedValue"
+                      :value="isTrueFlag(param.selectedValue)"
                       :groupName="groupName"
                       :paramName="paramName"
                       :inverted="param.inverted === 'true'"
@@ -347,14 +347,38 @@
                       @update:value="onParamChange($event, 'general_params', groupName, paramName)"
                     />
 
-                    <template v-if="paramGroup.required_fields?.includes(String(paramName))">
+                    <ion-input
+                      v-if="paramGroup.height_range?.reference_field === paramName"
+                      type="text"
+                      inputmode="decimal"
+                      :label="param.HMI?.label"
+                      label-placement="stacked"
+                      :value="param.heightReferenceInput ?? (param.selectedValue ? String(Number(param.selectedValue) / 100) : '')"
+                      @ionInput="onHeightReferenceInput($event.detail.value ?? '', groupName, paramName)"
+                    />
+                    <template v-else-if="paramGroup.required_fields?.includes(String(paramName))">
+                      <float-input
+                        v-if="param.HMI?.visual_type === 'slider' && paramGroup.height_range?.fields.includes(String(paramName))"
+                        :label="param.HMI?.label"
+                        :value="param.selectedValue"
+                        :min="heightSliderRanges[groupName]?.[paramName]?.min ?? 0"
+                        :max="heightSliderRanges[groupName]?.[paramName]?.max ?? 1"
+                        :disabled="!heightSliderRanges[groupName]?.[paramName]"
+                        :groupName="groupName"
+                        :paramName="paramName"
+                        :localize="localize"
+                        preserve-value
+                        @update:value="onParamChange($event, 'general_params', groupName, paramName)"
+                      />
                       <ion-input
+                        v-else
                         type="number"
                         :label="param.HMI?.label"
                         label-placement="stacked"
                         :value="param.selectedValue ?? ''"
-                        :min="param.min_value"
-                        :max="param.max_value"
+                        :min="getHeightFieldRange(paramGroup, String(paramName))?.min ?? param.min_value"
+                        :max="getHeightFieldRange(paramGroup, String(paramName))?.max ?? param.max_value"
+                        :disabled="paramGroup.height_range?.fields.includes(String(paramName)) && !heightRanges[groupName]"
                         :step="param.step ?? 1"
                         @ionInput="onParamChange({ newValue: $event.detail.value ?? '' }, 'general_params', groupName, paramName)"
                       />
@@ -405,7 +429,7 @@
 
                     <!-- Using the FloatInput component via slider visual_type -->
                     <float-input
-                      v-if="param.HMI?.visual_type === 'slider' && param.type === 'float'"
+                      v-if="param.HMI?.visual_type === 'slider' && param.type === 'float' && !paramGroup.required_fields?.includes(String(paramName))"
                       :label="param.HMI?.label"
                       :value="param.selectedValue"
                       :min="parseFloat(param.min_value)"
@@ -490,7 +514,7 @@
                 <div class="header-toggle" @click.stop>
                 <ion-toggle
                   :checked="paramGroupChecked[groupName] || false"
-                  :disabled="isMandatoryGroup('modbus_params', groupName)"
+                  :disabled="isGroupToggleDisabled('modbus_params', groupName)"
                   @ionChange="onParamGroupCheckedChange($event, groupName, 'modbus_params')"
                 />
                 </div>
@@ -726,7 +750,7 @@
                 <div class="header-toggle" @click.stop>
                 <ion-toggle
                   :checked="paramGroupChecked[groupName] || false"
-                  :disabled="isMandatoryGroup('batch_params', groupName)"
+                  :disabled="isGroupToggleDisabled('batch_params', groupName)"
                   @ionChange="onParamGroupCheckedChange($event, groupName, 'batch_params')"
                 />
                 </div>
@@ -985,7 +1009,7 @@
                 <div class="header-toggle" @click.stop>
                 <ion-toggle
                   :checked="paramGroupChecked[groupName] || false"
-                  :disabled="isMandatoryGroup('standard_params', groupName)"
+                  :disabled="isGroupToggleDisabled('standard_params', groupName)"
                   @ionChange="onParamGroupCheckedChange($event, groupName, 'standard_params')"
                 />
                 </div>
@@ -1220,7 +1244,7 @@
                 <div class="header-toggle" @click.stop>
                 <ion-toggle
                   :checked="paramGroupChecked[groupName] || false"
-                  :disabled="isMandatoryGroup('configuration_params', groupName)"
+                  :disabled="isGroupToggleDisabled('configuration_params', groupName)"
                   @ionChange="onParamGroupCheckedChange($event, groupName, 'configuration_params')"
                 />
                 </div>
@@ -1441,7 +1465,7 @@
                 <div class="header-toggle" @click.stop>
                 <ion-toggle
                   :checked="paramGroupChecked[groupName] || false"
-                  :disabled="isMandatoryGroup('commande_params', groupName)"
+                  :disabled="isGroupToggleDisabled('commande_params', groupName)"
                   @ionChange="onParamGroupCheckedChange($event, groupName, 'commande_params')"
                 />
                 </div>
@@ -1996,9 +2020,9 @@ import {
 import {
   findPatternReportingContext,
   isPatternReportingFieldVisible,
+  referencedFieldNames,
   shouldIncludePatternReportingFrame,
   type PatternReportingContext,
-  type PatternReportingField,
   type PatternReportingSection,
 } from '@/utils/patternReporting';
 import { readAdminDeviceStatus } from '@/utils/BLE/adminStatus';
@@ -2017,6 +2041,7 @@ import { presentAuthorizationDeniedAlert } from '@/utils/authorizationAlert';
 import { appVersion } from '@/utils/appVersion';
 import { encodeTimeValueHex, timeValueToSeconds } from '@/utils/timeValue';
 import { encodeHexFrameValue } from '@/utils/configurationFrameValue';
+import { heightReferenceToCentimetres, heightThresholdRange, heightThresholdSliderRange } from '@/utils/heightThresholds';
 import {
   CONFIGURATION_SECTION_NAMES,
   SAVED_CONFIGURATION_FORMAT,
@@ -2074,6 +2099,7 @@ interface CheckedChangeEvent {
 
 interface ParamChangeEvent {
   newValue?: string | number | boolean;
+  heightReferenceInput?: string;
   detail?: {
     value: {
       lower: string | number;
@@ -2096,7 +2122,9 @@ interface SensorParameter {
   isHours: boolean;
   inverted: string;
   default_value?: string;
+  enabled_by?: string;
   selectedValue?: string;
+  heightReferenceInput?: string;
   max_value?: string | number;
   originalMaxValue?: string | number;
   dynamicMaxValue?: string | number;
@@ -2106,12 +2134,14 @@ interface SensorParameter {
 interface SensorParameterGroup {
   label?: string;
   subtitle?: string;
+  image_when_enabled?: string;
   default_state?: string;
   mandatory?: boolean | string;
   fields?: Record<string, SensorParameter>;
   required_fields?: string[];
   required_fields_help?: string;
   field_relationships?: { type: string; field1: string; field2: string; margin?: number }[];
+  height_range?: { reference_field: string; max_distance: number; fields: string[] };
   [property: string]: unknown;
 }
 
@@ -2310,10 +2340,14 @@ let suppressSubcategoryHeaderClickUntil = 0;
 const sensorConfigLoaded = ref(false); // Add a new reactive variable to track the loading state
 const sensorConfigLoading = ref(false);
 let sensorConfigLoadSequence = 0;
-const sensorImage = ref(''); // Reactive variable to store the sensor image path
 const isEnforcingRelationships = ref(false);
 
 const isTrueFlag = (value: unknown) => value === true || value === "true";
+
+const isParameterEnabledByControl = (
+  param: SensorParameter,
+  fields: Record<string, SensorParameter> | undefined,
+): boolean => !param.enabled_by || isTrueFlag(fields?.[param.enabled_by]?.selectedValue);
 
 const getPatternReportingContext = (
   bigGroupName: string,
@@ -2330,14 +2364,53 @@ const isParameterVisible = (
   param: SensorParameter,
 ): boolean => {
   if (param.hidden === 'true' || param.HMI?.visual_type === 'customFrame') return false;
-  const context = getPatternReportingContext(bigGroupName, groupName);
   const fields = sensorConfig.value?.[bigGroupName]?.[groupName]?.fields as
-    | Record<string, PatternReportingField>
+    | Record<string, SensorParameter>
     | undefined;
+  if (!isParameterEnabledByControl(param, fields)) return false;
+  const context = getPatternReportingContext(bigGroupName, groupName);
   return !context || !fields
     ? true
     : isPatternReportingFieldVisible(context, String(paramName), fields);
 };
+
+const getHeightRange = (group: SensorParameterGroup) => {
+  const config = group?.height_range;
+  if (!config) return undefined;
+  return heightThresholdRange(group.fields?.[config.reference_field]?.selectedValue, config.max_distance);
+};
+
+const getHeightFieldRange = (group: SensorParameterGroup, name: string) =>
+  group.height_range?.fields.includes(name) ? getHeightRange(group) : undefined;
+
+const heightRanges = computed(() => {
+  const ranges: Record<string, NonNullable<ReturnType<typeof getHeightRange>>> = {};
+  for (const [name, group] of Object.entries(sensorConfig.value?.general_params ?? {})) {
+    const range = getHeightRange(group as SensorParameterGroup);
+    if (range) ranges[name] = range;
+  }
+  return ranges;
+});
+
+const heightSliderRanges = computed(() => {
+  const ranges: Record<string, Record<string, { min: number; max: number }>> = {};
+  for (const [name, range] of Object.entries(heightRanges.value)) {
+    const group = sensorConfig.value.general_params[name] as SensorParameterGroup;
+    const fields = group.fields ?? {};
+    ranges[name] = {};
+    for (const { type, field1, field2, margin = 0.01 } of group.field_relationships ?? []) {
+      if (type !== 'lessThan' || !group.height_range?.fields.includes(field1) ||
+          !group.height_range.fields.includes(field2)) continue;
+      if (fields[field1]?.HMI.visual_type === 'slider') {
+        ranges[name][field1] = heightThresholdSliderRange(range, true, fields[field2]?.selectedValue, margin);
+      }
+      if (fields[field2]?.HMI.visual_type === 'slider') {
+        ranges[name][field2] = heightThresholdSliderRange(range, false, fields[field1]?.selectedValue, margin);
+      }
+    }
+  }
+  return ranges;
+});
 
 const requiredFieldsAreValid = (group: SensorParameterGroup): boolean => {
   const required = group.required_fields ?? [];
@@ -2346,9 +2419,13 @@ const requiredFieldsAreValid = (group: SensorParameterGroup): boolean => {
     const field = fields[name];
     if (!field?.selectedValue?.trim()) return false;
     const value = Number(field.selectedValue);
-    if (!Number.isFinite(value) || value < Number(field.min_value) || value > Number(field.max_value)) {
+    const heightRange = getHeightFieldRange(group, name);
+    if (!Number.isFinite(value) ||
+        value < (heightRange?.min ?? Number(field.min_value)) ||
+        value > (heightRange?.max ?? Number(field.max_value))) {
       return false;
     }
+    if (heightRange && Math.abs(value * 100 - Math.round(value * 100)) > 1e-8) return false;
     if (field.type.startsWith('hex') && !Number.isInteger(value)) return false;
   }
   return (group.field_relationships ?? []).every(({ type, field1, field2, margin }) => {
@@ -2376,10 +2453,13 @@ const shouldIncludeConfiguredFrame = (
     if (group?.required_fields?.length &&
         Object.keys(group.fields ?? {}).some(name => frame.includes(`(${name})`)) &&
         !requiredFieldsAreValid(group)) return false;
+    const fields = group?.fields;
+    if (fields && Object.values(fields).some(field => field.enabled_by)) {
+      for (const fieldName of referencedFieldNames(frame, fields)) {
+        if (!isParameterEnabledByControl(fields[fieldName], fields)) return false;
+      }
+    }
     const context = findPatternReportingContext(section, groupName);
-    const fields = group?.fields as
-      | Record<string, PatternReportingField>
-      | undefined;
     return !context || !fields || shouldIncludePatternReportingFrame(context, frame, fields);
   });
 };
@@ -2455,13 +2535,16 @@ const canDisableExclusiveGroup = (bigGroupName: string, groupName: string | numb
   );
 };
 
+const isGroupToggleDisabled = (bigGroupName: string, groupName: string | number) =>
+  isMandatoryGroup(bigGroupName, groupName) ||
+  (paramGroupChecked.value[groupName] && !canDisableExclusiveGroup(bigGroupName, groupName));
+
 const initializeExclusiveGroups = (bigGroupName: string) => {
   getGroupRelationships(bigGroupName).forEach(relationship => {
     if (relationship.type !== "exclusive" || !Array.isArray(relationship.groups)) return;
 
-    const selectedGroup = relationship.allow_none === false
-      ? relationship.default_group || relationship.groups[0]
-      : undefined;
+    const selectedGroup = relationship.default_group
+      ?? (relationship.allow_none === false ? relationship.groups[0] : undefined);
 
     relationship.groups.forEach(groupName => {
       setGroupEnabled(bigGroupName, groupName, groupName === selectedGroup);
@@ -2639,7 +2722,6 @@ const selectWebSensorFromRoute = async (): Promise<void> => {
     selectedSensor.value = '';
     sensorConfig.value = null;
     sensorConfigLoaded.value = false;
-    sensorImage.value = '';
   }
 
   const token = readSharedConfigurationToken(route.hash);
@@ -2782,9 +2864,6 @@ const loadSensorConfig = async (sensorFile: string) => {
     selectedSensor.value = sensorFile;
     sensorConfig.value = nextSensorConfig;
 
-    // Extract image path from config if available
-    sensorImage.value = findSensorImage(nextSensorConfig);
-
     // Initialize states for checkboxes and fields
     initializeStates(nextSensorConfig);
 
@@ -2832,6 +2911,16 @@ const findSensorImage = (config: SensorImageConfig | null | undefined): string =
   
   return '';
 };
+
+const sensorImage = computed(() => {
+  const groups = sensorConfig.value?.general_params as Record<string, SensorParameterGroup> | undefined;
+  if (generalChecked.value && groups) {
+    for (const [name, group] of Object.entries(groups)) {
+      if (paramGroupChecked.value[name] && group?.image_when_enabled) return group.image_when_enabled;
+    }
+  }
+  return findSensorImage(sensorConfig.value);
+});
 
 // Initialize default values for sensor parameters
 const initParams = () => {
@@ -3143,6 +3232,17 @@ const onParamGroupCheckedChange = (event: CheckedChangeEvent, groupName: string 
   updateOutput();
 };
 
+const onHeightReferenceInput = (
+  input: string,
+  groupName: string | number,
+  paramName: string | number,
+) => {
+  onParamChange({
+    newValue: heightReferenceToCentimetres(input),
+    heightReferenceInput: input,
+  }, 'general_params', groupName, paramName);
+};
+
 // Handle parameter value changes
 const onParamChange = (
   event: ParamChangeEvent,
@@ -3151,23 +3251,28 @@ const onParamChange = (
   paramName: string | number,
 ) => {
   if (sensorConfig.value[bigGroupName][groupName]) {
-    if (sensorConfig.value[bigGroupName][groupName].fields[paramName]) {
+    const group = sensorConfig.value[bigGroupName][groupName];
+    const param = group.fields[paramName] as SensorParameter | undefined;
+    if (param) {
       let newVal = "0";
-      if (event.newValue === '' && sensorConfig.value[bigGroupName][groupName].required_fields?.includes(String(paramName))) {
+      if (event.newValue === '' && group.required_fields?.includes(String(paramName))) {
         newVal = '';
       } else if (event.newValue || event.newValue === false || event.newValue === 0) {
         newVal = event.newValue.toString();
       } else if (event.detail?.value) {
         newVal = `${event.detail.value.lower} ${event.detail.value.upper}`;
       }
-      sensorConfig.value[bigGroupName][groupName].fields[paramName].selectedValue = newVal;
-      outputVals[paramName] = convertToHexFrameValue(newVal, sensorConfig.value[bigGroupName][groupName].fields[paramName]);
+      if (group.height_range?.reference_field === paramName) {
+        param.heightReferenceInput = event.heightReferenceInput;
+      }
+      param.selectedValue = newVal;
+      outputVals[paramName] = convertToHexFrameValue(newVal, param);
 
       // Check and enforce all field relationships
       enforceFieldRelationships(bigGroupName, groupName);
       
       // Update max values for dependent sliders
-      if (sensorConfig.value[bigGroupName][groupName].fields[paramName].HMI.visual_type === 'timeSlider') {
+      if (param.HMI.visual_type === 'timeSlider') {
         Object.keys(sensorConfig.value[bigGroupName]).forEach(group => {
           if (sensorConfig.value[bigGroupName][group].fields) {
             Object.keys(sensorConfig.value[bigGroupName][group].fields).forEach(field => {

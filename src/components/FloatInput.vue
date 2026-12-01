@@ -5,9 +5,10 @@
     <ion-range
       class="float-range"
       :min="currentMin"
-      :max="currentMax"
+      :max="hasFixedValue ? currentMax + step : currentMax"
       :step="step"
-      :value="currentValue"
+      :value="rangeValue"
+      :disabled="rangeDisabled"
       pin="false"
       snaps="true"
       :ticks="showTicks"
@@ -15,7 +16,15 @@
       @ionInput="onRangeInput"
     ></ion-range>
 
-    <ion-chip class="float-chip" v-if="!isEditing" @click="startEditing">
+    <ion-chip
+      v-if="!isEditing"
+      class="float-chip"
+      :class="{ 'float-chip-invalid': preservedValueError }"
+      :disabled="disabled"
+      :aria-invalid="preservedValueError ? true : undefined"
+      :title="preservedValueError ? localize(preservedValueError) : undefined"
+      @click="startEditing"
+    >
       {{ displayValue }}
     </ion-chip>
 
@@ -32,7 +41,7 @@
     ></ion-input>
   </div>
   
-  <div v-if="isInvalid" class="error-message">
+  <div v-if="isInvalid" class="error-message" role="status">
     {{ errorMessage }}
   </div>
 </template>
@@ -62,13 +71,15 @@ const props = defineProps({
   },
   groupName: String,
   paramName: String,
+  disabled: Boolean,
+  preserveValue: Boolean,
   localize: {
     type: Function,
     required: true
   }
 });
 
-const currentValue = ref(parseFloat(props.value) || 0);
+const currentValue = ref(props.preserveValue && !props.value ? null : parseFloat(props.value) || 0);
 const isInvalid = ref(false);
 const errorMessage = ref('');
 const currentMin = ref(props.min);
@@ -85,7 +96,23 @@ const emit = defineEmits(['update:value']);
 
 // Format the display value with the correct number of decimal places
 const displayValue = computed(() => {
-  return currentValue.value.toFixed(props.precision);
+  return currentValue.value?.toFixed(props.precision) ?? '—';
+});
+
+const hasFixedValue = computed(() => props.preserveValue && currentMin.value === currentMax.value);
+const rangeDisabled = computed(() => props.disabled || hasFixedValue.value);
+
+const preservedValueError = computed(() => {
+  if (!props.preserveValue || props.disabled) return undefined;
+  if (currentValue.value === null) return '@thresholdNotSet';
+  if (currentValue.value < currentMin.value || currentValue.value > currentMax.value) return '@thresholdOutOfRange';
+  return undefined;
+});
+
+const rangeValue = computed(() => {
+  if (!props.preserveValue) return currentValue.value;
+  const value = currentValue.value ?? (currentMin.value + currentMax.value) / 2;
+  return Math.min(currentMax.value, Math.max(currentMin.value, value));
 });
 
 // Watch for min/max props changes
@@ -101,6 +128,7 @@ watch(() => props.max, (newMax) => {
 
 // Validate current value against new constraints
 const validateCurrentValue = () => {
+  if (props.preserveValue) return;
   if (currentValue.value < currentMin.value) {
     isInvalid.value = true;
     errorMessage.value = `Value should be at least ${currentMin.value}`;
@@ -128,6 +156,7 @@ const validateCurrentValue = () => {
 };
 
 const onRangeChange = (event) => {
+  if (rangeDisabled.value) return;
   let newValue = parseFloat(event.detail.value);
   
   // Ensure the value is properly rounded to respect precision
@@ -142,6 +171,7 @@ const onRangeChange = (event) => {
 };
 
 const onRangeInput = (event) => {
+  if (rangeDisabled.value) return;
   let newValue = parseFloat(event.detail.value);
   
   // Ensure the value is properly rounded to respect precision
@@ -151,7 +181,10 @@ const onRangeInput = (event) => {
 };
 
 const startEditing = async () => {
-  inputValue.value = displayValue.value;
+  if (props.disabled) return;
+  inputValue.value = hasFixedValue.value
+    ? currentMin.value.toFixed(props.precision)
+    : currentValue.value === null ? '' : displayValue.value;
   isEditing.value = true;
   
   await nextTick();
@@ -178,6 +211,19 @@ const onInputChange = (event) => {
 };
 
 const finishEditing = () => {
+  if (props.disabled || !isEditing.value) return;
+  if (props.preserveValue) {
+    const text = inputValue.value.trim().replace(',', '.');
+    const value = /^-?(?:\d+(?:\.\d*)?|\.\d+)$/.test(text) ? Number(text) : NaN;
+    currentValue.value = Number.isFinite(value) ? Number(value.toFixed(props.precision)) : null;
+    isEditing.value = false;
+    emit('update:value', {
+      newValue: currentValue.value?.toString() ?? '',
+      groupName: props.groupName,
+      paramName: props.paramName,
+    });
+    return;
+  }
   if (!inputValue.value) {
     inputValue.value = displayValue.value;
     isEditing.value = false;
@@ -224,7 +270,15 @@ const finishEditing = () => {
   }, 100);
 };
 
+watch(() => props.disabled, (disabled) => {
+  if (disabled) isEditing.value = false;
+});
+
 watch(() => props.value, (newValue) => {
+  if (props.preserveValue && !newValue) {
+    currentValue.value = null;
+    return;
+  }
   if (newValue) {
     const parsedValue = parseFloat(newValue);
     if (!isNaN(parsedValue)) {
@@ -265,6 +319,25 @@ watch(() => props.value, (newValue) => {
   --padding-end: 4px;
 }
 
+.float-range.range-disabled {
+  opacity: 1;
+}
+
+.float-range.range-disabled::part(bar),
+.float-range.range-disabled::part(tick) {
+  background-color: rgba(var(--ion-color-primary-rgb), 0.15);
+}
+
+.float-range.range-disabled::part(bar-active),
+.float-range.range-disabled::part(tick-active),
+.float-range.range-disabled::part(knob) {
+  background-color: rgba(var(--ion-color-primary-rgb), 0.45);
+}
+
+.float-range.range-disabled::part(knob) {
+  outline-color: var(--app-surface);
+}
+
 .float-chip, .float-input {
   --background: var(--ion-color-primary);
   --color: white;
@@ -287,6 +360,14 @@ watch(() => props.value, (newValue) => {
   min-height: unset;
   height: 32px;
   --highlight-color-focused: white;
+}
+
+.float-chip-invalid {
+  --background: var(--ion-color-danger);
+}
+
+.float-chip[aria-disabled='true'] {
+  box-shadow: none;
 }
 
 .float-input::part(input) {
