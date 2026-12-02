@@ -1,0 +1,322 @@
+<template>
+  <div class="height-diagram">
+    <div class="height-sketch" :class="{ 'height-reference-sketch': isHeight }">
+      <header class="height-header">
+        <strong>{{ localize('@altoVisualRadar') }}</strong>
+        <button v-if="isHeight && fields.TotalHeightCm" type="button" class="height-reference" :class="{ 'height-invalid': fields.TotalHeightCm.invalid }"
+          @click="emit('edit', 'TotalHeightCm', $event)">
+          <strong>{{ localize('@altoHeightReference') }}</strong>
+          <span>{{ fields.TotalHeightCm.value }}</span>
+        </button>
+      </header>
+
+      <template v-if="range">
+        <div class="height-grid height-headings">
+          <span>{{ localize('@altoHeightPeriods') }}</span>
+          <span>{{ localize('@altoHeightThresholds') }}</span>
+          <span>{{ localize('@altoVisualAlarms') }}</span>
+        </div>
+        <div ref="plot" class="height-grid height-plot">
+          <div class="height-bands">
+            <div v-for="band in bands" :key="band.field" class="height-band"
+              :style="{ top: `${band.top}%`, height: `${band.size}%` }">
+              <button v-if="band.size >= minBandSize" type="button" class="height-period"
+                :aria-label="fieldLabel(band.field)" @click="emit('edit', band.field, $event)">
+                <strong>{{ band.caption }}</strong><span>{{ fields[band.field].value }}</span>
+              </button>
+            </div>
+          </div>
+          <div v-for="point in thresholdPoints" :key="point.field" class="height-lane"
+            :class="{ 'height-alarm': point.alarm, 'height-lane-unset': point.unset && !fields[point.field].disabled }"
+            :style="{ gridColumn: point.column }" @click.self="placeThreshold(point.field, $event)">
+            <button v-if="point.position !== undefined" type="button" class="height-handle"
+              :class="{ 'height-invalid': fields[point.field].invalid && drag?.field !== point.field, 'height-handle-unset': point.unset }"
+              :style="{ top: `${point.position}%` }"
+              :disabled="fields[point.field].disabled"
+              :aria-label="fieldLabel(point.field)"
+              @pointerdown="startDrag(point.field, $event)" @pointermove="moveDrag"
+              @pointerup="finishDrag" @pointercancel="cancelDrag" @lostpointercapture="cancelDrag"
+              @click="clickHandle(point.field, $event)">
+              <strong>{{ point.caption }}</strong>
+              <span>{{ drag?.field === point.field && drag.moved ? formatMetres(drag.value) : fields[point.field].value }}</span>
+            </button>
+          </div>
+          <div class="height-scale" aria-hidden="true">
+            <span v-for="tick in ticks" :key="tick.value" class="height-tick" :style="{ top: `${tick.position}%` }">
+              {{ formatMetres(tick.value) }}
+            </span>
+          </div>
+        </div>
+        <p v-if="isHeight && range.min > 0" class="height-break">{{ localize('@altoHeightScaleBreak') }}</p>
+        <p class="height-bottom">{{ isHeight
+          ? `${localize('@altoVisualBottom')} · ${formatMetres(0)}`
+          : localize('@altoDistanceWaterReference') }}</p>
+      </template>
+      <p v-else-if="isHeight" class="height-hint">{{ localize('@altoHeightSetReference') }}</p>
+    </div>
+
+    <div v-if="unplacedThresholds.length || detachedPeriods.length" class="height-detached">
+      <button v-for="point in unplacedThresholds" :key="point.field" type="button" class="height-handle height-unplaced"
+        :class="{ 'height-invalid': fields[point.field].invalid, 'height-alarm': point.alarm }"
+        :disabled="fields[point.field].disabled" :aria-label="fieldLabel(point.field)"
+        @click="emit('edit', point.field, $event)">
+        <strong>{{ point.caption }}</strong><span>{{ fields[point.field].value }}</span>
+      </button>
+      <button v-for="period in detachedPeriods" :key="period.field" type="button" class="height-period"
+        :aria-label="fieldLabel(period.field)" @click="emit('edit', period.field, $event)">
+        <strong>{{ period.caption }}</strong><span>{{ fields[period.field].value }}</span>
+      </button>
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue';
+import { altoVisualLayout, type AltoVisualMode } from '@/utils/altoVisualLayout';
+
+type Range = { min: number; max: number };
+type Field = { value: string; label: string; disabled: boolean; invalid: boolean; metres?: number; bounds?: Range };
+const props = defineProps<{
+  mode: AltoVisualMode;
+  range?: Range;
+  fields: Record<string, Field>;
+  locale: string;
+  localize: (key: string) => string;
+}>();
+const emit = defineEmits<{
+  edit: [field: string, event: MouseEvent];
+  'update:threshold': [field: string, value: string];
+}>();
+
+const isHeight = computed(() => props.mode === 'height_config');
+const layout = computed(() => altoVisualLayout[props.mode]);
+const thresholds = computed(() => {
+  const { cadence, alarms } = layout.value;
+  const [first, second] = isHeight.value ? [3, 1] as const : [1, 3] as const;
+  return [
+    { field: cadence[first][0], caption: cadence[first][1], column: 2, alarm: false },
+    { field: cadence[second][0], caption: cadence[second][1], column: 3, alarm: false },
+    { field: alarms[first][0], caption: alarms[first][1], column: 5, alarm: true },
+    { field: alarms[second][0], caption: alarms[second][1], column: 6, alarm: true },
+  ];
+});
+const periods = computed(() => {
+  const { cadence } = layout.value;
+  return [cadence[0], cadence[2], cadence[4]].map(([field, caption]) => ({ field, caption }));
+});
+const minBandSize = 15;
+const plot = ref<HTMLElement>();
+const drag = ref<{ field: string; id: number; start: number; value: number; offset: number; moved: boolean }>();
+let suppressClick = false;
+
+const numberFormat = computed(() => new Intl.NumberFormat(props.locale, { maximumFractionDigits: 2 }));
+const formatMetres = (value: number) => `${numberFormat.value.format(value)} m`;
+const fieldLabel = (field: string) => `${props.fields[field].label}, ${props.fields[field].value}`;
+const roundCentimetre = (value: number) => Math.round(value * 100) / 100;
+const axisTop = (range: Range) => isHeight.value ? range.max : range.min;
+const axisBottom = (range: Range) => isHeight.value ? range.min : range.max;
+const position = (value: number, range: Range) => (value - axisTop(range)) * 100 / (axisBottom(range) - axisTop(range));
+
+const fieldMetres = (field: string) => drag.value?.moved && drag.value.field === field
+  ? drag.value.value
+  : props.fields[field]?.metres;
+
+const thresholdPoints = computed(() => thresholds.value.filter(point => props.fields[point.field]).map(point => {
+  const metres = fieldMetres(point.field);
+  const range = props.range;
+  const plottedValue = metres ?? (range ? axisBottom(range) : undefined);
+  return {
+    ...point,
+    unset: metres === undefined,
+    position: range && plottedValue !== undefined && plottedValue >= range.min && plottedValue <= range.max
+      ? position(plottedValue, range) : undefined,
+  };
+}));
+const unplacedThresholds = computed(() => thresholdPoints.value.filter(point => point.position === undefined));
+
+const ticks = computed(() => {
+  const range = props.range;
+  if (!range) return [];
+  const count = Math.min(4, Math.round((range.max - range.min) * 100));
+  return Array.from({ length: count + 1 }, (_, index) => {
+    const value = roundCentimetre(axisTop(range) + index * (axisBottom(range) - axisTop(range)) / count);
+    return { value, position: position(value, range) };
+  });
+});
+
+const bands = computed(() => {
+  const upper = fieldMetres(layout.value.cadence[1][0]);
+  const lower = fieldMetres(layout.value.cadence[3][0]);
+  const range = props.range;
+  if (!range || upper === undefined || lower === undefined) return [];
+  const upperEdge = position(upper, range);
+  const lowerEdge = position(lower, range);
+  if (upperEdge < 0 || lowerEdge > 100 || upperEdge >= lowerEdge) return [];
+  const edges = [0, upperEdge, lowerEdge, 100];
+  return periods.value.map((period, index) => ({ ...period, top: edges[index], size: edges[index + 1] - edges[index] }));
+});
+const detachedPeriods = computed(() => periods.value.filter(period => props.fields[period.field] &&
+  !bands.value.some(band => band.field === period.field && band.size >= minBandSize)));
+
+const heightAt = (field: string, clientY: number) => {
+  const range = props.range;
+  const bounds = props.fields[field]?.bounds;
+  const rect = plot.value?.getBoundingClientRect();
+  if (!range || !bounds || bounds.min > bounds.max || !rect?.height) return undefined;
+  const value = axisTop(range) + (clientY - rect.top) * (axisBottom(range) - axisTop(range)) / rect.height;
+  return Math.max(bounds.min, Math.min(bounds.max, roundCentimetre(value)));
+};
+
+const placeThreshold = (field: string, event: MouseEvent) => {
+  const { disabled, metres } = props.fields[field];
+  if (disabled || metres !== undefined) return;
+  const value = heightAt(field, event.clientY);
+  if (value !== undefined) emit('update:threshold', field, value.toString());
+};
+
+const startDrag = (field: string, event: PointerEvent) => {
+  if (drag.value || event.button !== 0 || !props.range || !plot.value) return;
+  suppressClick = false;
+  const { bounds, metres, disabled } = props.fields[field];
+  if (disabled || !bounds || bounds.min > bounds.max) return;
+  const { top, height } = plot.value.getBoundingClientRect();
+  if (!height) return;
+  const value = metres ?? axisBottom(props.range);
+  drag.value = { field, id: event.pointerId, start: event.clientY, value,
+    offset: event.clientY - top - height * position(value, props.range) / 100, moved: false };
+  (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
+};
+
+const moveDrag = (event: PointerEvent) => {
+  const current = drag.value;
+  if (!current || current.id !== event.pointerId) return;
+  if (!current.moved && Math.abs(event.clientY - current.start) < 4) return;
+  const value = heightAt(current.field, event.clientY - current.offset);
+  if (value === undefined) return;
+  current.value = value;
+  current.moved = true;
+};
+
+const finishDrag = (event: PointerEvent) => {
+  moveDrag(event);
+  const current = drag.value;
+  if (!current || current.id !== event.pointerId) return;
+  drag.value = undefined;
+  suppressClick = current.moved;
+  if (current.moved) emit('update:threshold', current.field, current.value.toString());
+};
+
+const cancelDrag = (event: PointerEvent) => {
+  if (drag.value?.id === event.pointerId) drag.value = undefined;
+};
+
+const clickHandle = (field: string, event: MouseEvent) => {
+  if (!suppressClick || event.detail === 0) emit('edit', field, event);
+  suppressClick = false;
+};
+
+watch(() => props.range, () => { drag.value = undefined; });
+</script>
+
+<style scoped>
+.height-diagram { padding: 12px 8px; }
+.height-reference-sketch {
+  position: relative;
+  padding-inline-start: 10px;
+  border-inline-start: 2px solid #5da7bf;
+}
+.height-reference-sketch::before, .height-reference-sketch::after {
+  position: absolute;
+  inset-inline-start: 0;
+  width: 7px;
+  border-block-start: 2px solid #5da7bf;
+  content: '';
+}
+.height-reference-sketch::before { inset-block-start: 0; }
+.height-reference-sketch::after { inset-block-end: 0; }
+.height-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+.height-header > strong { padding-inline-start: 4px; }
+.height-grid {
+  display: grid;
+  grid-template-columns: minmax(44px, 1fr) repeat(2, minmax(34px, 1fr)) minmax(47px, .75fr) repeat(2, minmax(34px, 1fr));
+  gap: 3px;
+}
+.height-headings { margin-block: 15px 3px; text-align: center; color: var(--app-text-secondary); font-size: .73rem; font-weight: 650; }
+.height-headings span:nth-child(2) { grid-column: 2 / span 2; }
+.height-headings span:nth-child(3) { grid-column: 5 / span 2; }
+.height-plot { position: relative; height: 320px; margin-block: 24px; }
+.height-bands, .height-lane, .height-scale { position: relative; grid-row: 1; }
+.height-bands { grid-column: 1 / span 3; }
+.height-band {
+  position: absolute;
+  inset-inline: 0;
+  display: grid;
+  align-items: center;
+  justify-items: start;
+  background: rgba(37, 132, 103, .12);
+  border-block-start: 1px solid #548f7f;
+}
+.height-band:nth-child(even) { background: rgba(37, 132, 103, .22); }
+.height-band > .height-period { width: max(44px, calc((100% - 6px) / 3)); }
+.height-lane { border-inline-start: 1px dashed #548f7f; }
+.height-lane.height-alarm { border-color: var(--ion-color-primary-shade); }
+.height-lane-unset { cursor: crosshair; }
+.height-scale { grid-column: 4; border-inline-start: 1px solid var(--app-border-strong); }
+.height-tick {
+  position: absolute;
+  inset-inline-start: 0;
+  transform: translateY(-50%);
+  color: var(--app-text-secondary);
+  white-space: nowrap;
+  font-size: clamp(.6rem, 1.4vw, .73rem);
+}
+.height-tick::before { content: ''; display: inline-block; width: 4px; margin-inline-end: 2px; border-top: 1px solid; vertical-align: middle; }
+.height-reference, .height-period, .height-handle {
+  border: 1px solid var(--app-border-strong);
+  border-radius: 8px;
+  background: var(--app-surface);
+  color: var(--app-text);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.height-reference { min-height: 44px; padding: 5px 9px; font-size: .8rem; }
+.height-reference span { margin-inline-start: 6px; white-space: nowrap; }
+.height-period {
+  display: grid;
+  place-content: center;
+  min-height: 40px;
+  padding: 2px;
+  font-size: .7rem;
+  text-align: center;
+}
+.height-period strong { color: var(--app-text-secondary); }
+.height-handle {
+  position: absolute;
+  inset-inline: 0;
+  transform: translateY(-50%);
+  display: grid;
+  place-content: center;
+  width: min(100%, 74px);
+  min-height: 44px;
+  margin-inline: auto;
+  padding: 1px;
+  font-size: clamp(.62rem, 1.5vw, .78rem);
+  text-align: center;
+  touch-action: none;
+  user-select: none;
+  cursor: ns-resize;
+}
+.height-handle strong { color: #268064; }
+.height-handle-unset { border-style: dashed; }
+.height-alarm strong { color: var(--ion-color-primary-shade); }
+.height-invalid { border-color: var(--ion-color-danger); }
+.height-invalid span { color: var(--ion-color-danger); }
+.height-bottom, .height-break, .height-hint { margin: 0; padding: 8px; color: var(--app-text-secondary); font-size: .8rem; text-align: center; }
+.height-bottom { border-block-start: 1px solid #5da7bf; background: rgba(67, 174, 218, .12); }
+.height-break { border-block-start: 2px dashed var(--app-border-strong); }
+.height-detached { display: flex; flex-wrap: wrap; gap: 5px; padding-block-start: 8px; }
+.height-detached button { flex: 1 1 54px; max-width: 74px; }
+.height-unplaced { position: static; transform: none; width: auto; margin: 0; cursor: pointer; touch-action: manipulation; }
+.height-unplaced:disabled { opacity: .55; cursor: default; }
+.height-diagram button:focus-visible { outline: 2px solid var(--ion-color-primary); outline-offset: 1px; }
+</style>

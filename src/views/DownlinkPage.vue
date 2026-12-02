@@ -220,8 +220,62 @@
           </ion-card-content>
         </ion-card>
 
+        <ion-card v-if="usesAltoVisualLayout" class="category-card" :key="selectedSensor">
+          <alto-visual-configuration
+            :active-mode="altoVisualMode"
+            :fields="altoVisualFields"
+            :range="altoVisualRange"
+            :locale="currentLanguage.replace('_', '-')"
+            :localize="localize"
+            @update:mode="onAltoVisualModeChange"
+            @update:threshold="(field, value) => onAltoVisualFieldChange(field, { newValue: value })"
+            @update:toggle="(field, checked) => onAltoVisualFieldChange(field, { newValue: checked })"
+            @reset="resetToDefault"
+          >
+            <template #editor="{ field, confirm }">
+              <template v-if="altoVisualMode && altoVisualFields[field]">
+                <ion-input
+                  v-if="sensorConfig.general_params[altoVisualMode].height_range?.reference_field === field"
+                  data-autofocus
+                  mode="md"
+                  fill="outline"
+                  type="text"
+                  inputmode="decimal"
+                  enterkeyhint="done"
+                  label-placement="stacked"
+                  :label="altoVisualFields[field].label"
+                  :value="heightReferenceValue(altoVisualFields[field].param)"
+                  @ionInput="onHeightReferenceInput($event.detail.value ?? '', altoVisualMode, field)"
+                  @keydown.enter="confirm"
+                />
+                <time-slider
+                  v-else-if="altoVisualFields[field].param.type === 'timeVal'"
+                  v-bind="generalTimeSliderProps(altoVisualFields[field].param)"
+                  @update:value="onAltoVisualFieldChange(field, $event)"
+                />
+                <float-input
+                  v-else-if="altoVisualFields[field].slider"
+                  v-bind="altoVisualFields[field].slider"
+                  :localize="localize"
+                  @update:value="onAltoVisualFieldChange(field, $event)"
+                />
+                <num-input
+                  v-else
+                  :label="altoVisualFields[field].label"
+                  :value="altoVisualFields[field].param.selectedValue"
+                  :min="Number(altoVisualFields[field].param.min_value)"
+                  :max="Number(altoVisualFields[field].param.max_value)"
+                  :localize="localize"
+                  @update:value="onAltoVisualFieldChange(field, $event)"
+                />
+                <p v-if="altoVisualFields[field].description" class="alto-editor-help">{{ altoVisualFields[field].description }}</p>
+              </template>
+            </template>
+          </alto-visual-configuration>
+        </ion-card>
+
         <!-- General (general_params) -->
-        <ion-card v-if="sensorConfig && sensorConfig.general_params" class="category-card" :key="`general-${currentLanguage}-${selectedSensor}`">
+        <ion-card v-else-if="sensorConfig && sensorConfig.general_params" class="category-card" :key="`general-${currentLanguage}-${selectedSensor}`">
           <div class="config-item collapsible-header" :class="{ 'collapsible-header--disabled': !generalChecked }" @click="onCategoryHeaderClick('general_params', generalChecked)">
             <ion-button class="visibility-button" :class="{ invisible: !generalChecked }" :aria-expanded="generalVisible" @click.stop="toggleVisibility('general_params')">
               <ion-icon slot="icon-only" :icon="chevronForwardOutline" :class="{ 'chevron-expanded': generalVisible }" />
@@ -2002,6 +2056,8 @@ import FloatInput from '@/components/FloatInput.vue';
 import SliderInput from '@/components/Slider.vue';
 import TextInput from '@/components/TextInput.vue';
 import SensorImage from '@/components/SensorImage.vue';
+import AltoVisualConfiguration from '@/components/AltoVisualConfiguration.vue';
+import { altoVisualLayout, altoVisualModes, type AltoVisualMode } from '@/utils/altoVisualLayout';
 import SensorMobileNavigation from '@/components/sensor/SensorMobileNavigation.vue';
 import axios from 'axios';
 import LanguageSwitcher from '@/components/LanguageSwitcher.vue';
@@ -2284,6 +2340,7 @@ const supportsReportingConfigurationRead = computed(() => (
 ));
 const pageInitialized = ref(false);
 const sensorConfig = ref<any | null>(null); // Dynamic configuration for the selected sensor
+const usesAltoVisualLayout = computed(() => sensorConfig.value?.layout === 'alto-visual');
 const fieldHelp = computed(() => buildConfigurationFieldHelp(sensorConfig.value ?? {}));
 const allSavedConfigurations = ref<SavedConfiguration[]>(readSavedConfigurations());
 const selectedSavedConfigurationId = ref('');
@@ -2447,21 +2504,107 @@ const generalTimeSliderProps = (param: SensorParameter) => ({
   outputFormat: param.HMI?.outputFormat,
 });
 
-const generalFloatSliderProps = (param: SensorParameter, groupName: string | number, field: string | number) => {
+const generalFloatSliderProps = (
+  param: SensorParameter,
+  groupName: string | number,
+  field: string | number,
+  bounds?: { min: number; max: number },
+) => {
   const group = sensorConfig.value?.general_params?.[groupName] as SensorParameterGroup | undefined;
   const preserveValue = group?.height_range?.fields.includes(String(field)) === true;
-  const range = heightSliderRanges.value[groupName]?.[field];
+  const range = bounds ?? heightSliderRanges.value[groupName]?.[field];
   return {
     label: param.HMI?.label,
     value: param.selectedValue,
-    min: preserveValue ? range?.min ?? 0 : parseFloat(String(param.min_value)),
-    max: preserveValue ? range?.max ?? 1 : parseFloat(String(param.max_value)),
+    min: range?.min ?? (preserveValue ? 0 : parseFloat(String(param.min_value))),
+    max: range?.max ?? (preserveValue ? 1 : parseFloat(String(param.max_value))),
     step: param.step ? parseFloat(String(param.step)) : 0.01,
     precision: param.precision ? parseInt(String(param.precision)) : 2,
     preserveValue,
     disabled: preserveValue && !range,
   };
 };
+
+const altoVisualMode = computed(() => usesAltoVisualLayout.value && generalChecked.value
+  ? altoVisualModes.find(mode => paramGroupChecked.value[mode]) ?? null
+  : null);
+
+const altoVisualRange = computed(() => {
+  if (altoVisualMode.value === 'height_config') return heightRanges.value.height_config;
+  if (altoVisualMode.value !== 'alto_config') return undefined;
+  const fields = sensorConfig.value.general_params.alto_config.fields;
+  const min = Number(fields.Distance1.min_value);
+  const max = Number(fields.Distance2.max_value);
+  return Number.isFinite(min) && Number.isFinite(max) && min < max ? { min, max } : undefined;
+});
+
+const distanceDiagramFields = new Set<string>([
+  altoVisualLayout.alto_config.cadence[1][0],
+  altoVisualLayout.alto_config.cadence[3][0],
+  ...Object.values(altoVisualLayout.alto_config.alarms).map(([field]) => field),
+]);
+
+const distanceDiagramBounds = computed(() => {
+  const range = altoVisualRange.value;
+  const bounds: Record<string, { min: number; max: number }> = {};
+  if (altoVisualMode.value !== 'alto_config' || !range) return bounds;
+  const group = sensorConfig.value.general_params.alto_config as SensorParameterGroup;
+  for (const { type, field1, field2, margin = 0.01 } of group.field_relationships ?? []) {
+    if (type !== 'lessThan' || !distanceDiagramFields.has(field1) || !distanceDiagramFields.has(field2)) continue;
+    bounds[field1] = heightThresholdSliderRange(range, true, group.fields?.[field2]?.selectedValue, margin);
+    bounds[field2] = heightThresholdSliderRange(range, false, group.fields?.[field1]?.selectedValue, margin);
+  }
+  return bounds;
+});
+
+const altoVisualFields = computed(() => {
+  const mode = altoVisualMode.value;
+  const fields: Record<string, {
+    param: SensorParameter;
+    label: string;
+    value: string;
+    description?: string;
+    disabled: boolean;
+    invalid: boolean;
+    metres?: number;
+    bounds?: { min: number; max: number };
+    slider?: ReturnType<typeof generalFloatSliderProps>;
+    checked?: boolean;
+  }> = {};
+  if (!mode) return fields;
+  const group = sensorConfig.value.general_params[mode] as SensorParameterGroup;
+  const locale = currentLanguage.value.replace('_', '-');
+  for (const [name, param] of Object.entries(group.fields ?? {})) {
+    if (!isParameterVisible('general_params', mode, name, param)) continue;
+    const label = String(param.HMI.label ?? name);
+    const raw = param.selectedValue?.trim();
+    const checked = param.type === 'bool' ? isTrueFlag(raw) : undefined;
+    const isReference = group.height_range?.reference_field === name;
+    const numericValue = Number(raw) / (isReference ? 100 : 1);
+    const bounds = mode === 'height_config' ? heightSliderRanges.value[mode]?.[name] : distanceDiagramBounds.value[name];
+    const slider = param.type === 'float' ? generalFloatSliderProps(param, mode, name, bounds) : undefined;
+    const disabled = slider?.disabled ?? false;
+    const invalid = !disabled && (!raw || (isReference && !heightRanges.value[mode]) ||
+      (slider !== undefined && (numericValue < slider.min || numericValue > slider.max)));
+    let value = '—';
+    if (raw && checked === undefined) {
+      if (param.type === 'timeVal') {
+        value = formatTimeValue(raw);
+      } else {
+        const unit = label.match(/\((m|m\/h|deg)\)$/)?.[1];
+        const formatted = new Intl.NumberFormat(locale, { maximumFractionDigits: isReference ? 2 : slider?.precision ?? 0 }).format(numericValue);
+        value = unit === 'deg' ? `${formatted}°` : unit ? `${formatted} ${unit}` : formatted;
+      }
+    }
+    fields[name] = {
+      param, label, value, disabled, invalid, checked,
+      metres: raw && Number.isFinite(numericValue) ? numericValue : undefined,
+      bounds, slider,
+      description: fieldHelp.value.general_params?.[mode]?.[name]?.[0],
+    };
+  }
+  return fields;
+});
 
 const requiredFieldsAreValid = (group: SensorParameterGroup): boolean => {
   const required = group.required_fields ?? [];
@@ -2970,7 +3113,9 @@ const activeSensorDiagram = computed(() => {
   return active ? { name: active[0], group: active[1] } : undefined;
 });
 
-const sensorImage = computed(() => activeSensorDiagram.value?.group.image_when_enabled ?? findSensorImage(sensorConfig.value));
+const sensorImage = computed(() => usesAltoVisualLayout.value
+  ? ''
+  : activeSensorDiagram.value?.group.image_when_enabled ?? findSensorImage(sensorConfig.value));
 
 const sensorImagePoints = computed(() => {
   const diagram = activeSensorDiagram.value;
@@ -3311,6 +3456,18 @@ const onParamGroupCheckedChange = (event: CheckedChangeEvent, groupName: string 
   enforceExclusiveGroupRelationships(bigGroupName, groupName, checked);
   setGroupEnabled(bigGroupName, groupName, checked);
   updateOutput();
+};
+
+const onAltoVisualModeChange = (mode: AltoVisualMode | null) => {
+  const group = mode ?? altoVisualMode.value;
+  if (!group) return;
+  if (mode && !generalChecked.value) onGeneralCheckedChange({ detail: { checked: true } });
+  onParamGroupCheckedChange({ detail: { checked: mode !== null } }, group, 'general_params');
+};
+
+const onAltoVisualFieldChange = (field: string, event: ParamChangeEvent) => {
+  const mode = altoVisualMode.value;
+  if (mode && altoVisualFields.value[field]) onParamChange(event, 'general_params', mode, field);
 };
 
 const onHeightReferenceInput = (
@@ -4852,6 +5009,13 @@ ion-content {
   align-items: center;
   gap: 10px;
   padding: 12px 18px;
+}
+
+.alto-editor-help {
+  color: var(--app-text-secondary);
+  font-size: 0.81rem;
+  line-height: 1.4;
+  margin: 10px 0 0;
 }
 
 #sensor-card {
