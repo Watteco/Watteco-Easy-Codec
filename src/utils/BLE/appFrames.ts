@@ -64,16 +64,11 @@ export function takeFirstConfigurationFrames(frames: readonly string[]): string[
   return frames.slice(0, separatorIndex < 0 ? frames.length : separatorIndex);
 }
 
-export function readOutputFrameHexes(outputArea: Element): string[] {
-  return readOutputConfigurationFrames(outputArea).map(frame => frame.hex);
-}
-
-export function readOutputConfigurationFrames(outputArea: Element): ConfigurationFrame[] {
-  return Array.from(outputArea.children)
-    .filter(child => child.tagName === 'SPAN')
-    .map(child => ({
-      hex: (child.textContent ?? '').replace(/\s+/g, ''),
-      label: child.getAttribute('title')?.trim() ?? '',
+export function normalizeConfigurationFrames(frames: readonly ConfigurationFrame[]): ConfigurationFrame[] {
+  return frames
+    .map(frame => ({
+      hex: frame.hex.replace(/\s+/g, ''),
+      label: frame.label.trim(),
     }))
     .filter(frame => /^(?:[0-9a-fA-F]{2})+$/.test(frame.hex));
 }

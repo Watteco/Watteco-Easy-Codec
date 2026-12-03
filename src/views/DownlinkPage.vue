@@ -1728,8 +1728,22 @@
 
       <ion-card class="outputCard" v-show="sensorConfigLoaded && !(sensorConfig?.general_params?.outputCardHidden)">
         <ion-card-content class="output-area">
-        <ion-label v-if="!ble.isNative.value" id="outputTitle">{{ localize("@port125") }}</ion-label>
-        <ion-label id="outputArea" v-show="!bleHideInProd">  </ion-label>
+        <ion-label v-if="!ble.isNative.value">{{ localize("@port125") }}</ion-label>
+        <div v-if="!bleHideInProd" class="configuration-output">
+          <ul v-if="framesAvailable" class="configuration-frames" role="list">
+            <li v-for="({ hex, label }, index) in generatedFrames" :key="index">
+              <ConfigurationFieldHelp
+                v-if="label"
+                compact
+                :label="`${localize('@configurationFrame')} ${index + 1}`"
+                :help-label="localize('@configurationFrameHelp')"
+                :descriptions="[label]"
+              />
+              <code class="configuration-frame-hex">{{ hex }}</code>
+            </li>
+          </ul>
+          <p v-else>{{ outputHelp ?? localize(sensorConfig ? '@selectAtLeastOneMode' : '@selectToStart') }}</p>
+        </div>
 
         <template v-if="framesAvailable && !ble.isNative.value">
           <ion-button v-if="embeddedDownlinkOrigin" :disabled="!embeddedDownlinks || sensorConfigLoading"
@@ -2118,9 +2132,11 @@ import {
   type ReportingConfigurationParseResult,
   type ReportingConfigurationSectionName,
 } from '@/utils/BLE/reportingConfiguration';
-import type {
-  ConfigurationFrameResult,
-  CurrentConfigurationSendResult,
+import {
+  normalizeConfigurationFrames,
+  type ConfigurationFrame,
+  type ConfigurationFrameResult,
+  type CurrentConfigurationSendResult,
 } from '@/utils/BLE/appFrames';
 import { presentAuthorizationDeniedAlert } from '@/utils/authorizationAlert';
 import { appVersion } from '@/utils/appVersion';
@@ -2389,14 +2405,16 @@ const outputData: Record<string, boolean> = {}; // Output data for rendering
 const outputVals: Record<string, string> = {}; // Output values derived from parameters
 const paramGroupList: Record<string, any> = {}; // List of parameter groups
 const currentErrors: never[] = []; // Tracks current errors
-const framesAvailable = ref(false);
-const generatedFrames = ref<string[]>([]);
+const generatedFrames = ref<ConfigurationFrame[]>([]);
+const framesAvailable = computed(() => generatedFrames.value.length > 0);
+const bleConfigurationFrames = computed(() => normalizeConfigurationFrames(generatedFrames.value));
+const outputHelp = ref<string>();
 const embeddedDownlinkOrigin = computed(() => {
   if (!isWebIframe) return null;
   return getDownlinkEmbeddingOrigin(route.query[WEB_EMBED_QUERY_KEY], isWebIframe, document.referrer);
 });
 const embeddedDownlinks = computed(() => embeddedDownlinkOrigin.value
-  ? createEasyCodecDownlinksMessage(selectedSensor.value, generatedFrames.value)
+  ? createEasyCodecDownlinksMessage(selectedSensor.value, generatedFrames.value.map(frame => frame.hex))
   : null);
 const configurationSendMode = ref<'default' | 'current' | null>(null);
 const configurationSendConfirmationMode = ref<'default' | 'current' | null>(null);
@@ -2836,13 +2854,6 @@ const loadLocalizationFiles = async () => {
     const frResponse = await axios.get<Translations>(frFR + generateCacheBuster());
     languages.value.en = enResponse.data;
     languages.value.fr = frResponse.data;
-
-    // Set initial content of outputArea after localization files are loaded
-    const selectToStartText = localize("@selectToStart");
-    const outputArea = document.getElementById("outputArea");
-    if (outputArea) {
-      outputArea.innerHTML = selectToStartText;
-    }
   } catch (error) {
     console.error('Failed to load localization files:', error);
   }
@@ -2891,13 +2902,10 @@ const applyLocalization = (config: any): any => {
   return config;
 };
 
-watch(currentLanguage, (newLang, oldLang) => {
+watch(currentLanguage, () => {
   if (selectedSensor.value) {
     updateOutput();
     void loadSensorConfig(selectedSensor.value);
-  } else {
-    const outputArea = document.getElementById("outputArea");
-    if (outputArea) outputArea.innerHTML = localize("@selectToStart");
   }
 });
 
@@ -2910,11 +2918,6 @@ const loadAvailableProducts = async () => {
     catalogProducts.value = response.data.products.filter(product =>
       product.apps && product.apps.includes("EasyCodec")
     );
-    const selectToStartText = localize("@selectToStart");
-    const outputArea = document.getElementById("outputArea");
-    if (outputArea) {
-      outputArea.innerHTML = selectToStartText;
-    }
   } catch (error) {
     console.error("Erreur lors du chargement de AvailableProductList:", error);
   }
@@ -3246,17 +3249,12 @@ const initParams = () => {
 
 // Update the output display with the generated frames
 const updateOutput = () => {
-  let outputFrameTxt = "";
-  const frames: string[] = [];
+  const frames: ConfigurationFrame[] = [];
+  outputHelp.value = undefined;
   if (configurationSendMode.value === null) currentConfigurationSendResult.value = null;
   
-  const outputArea = document.getElementById("outputArea");
   if (!sensorConfig.value) {
-    if (outputArea) {
-      outputArea.innerHTML = localize("@selectAtLeastOneMode");
-    }
     generatedFrames.value = [];
-    framesAvailable.value = false;
     return;
   }
 
@@ -3330,25 +3328,19 @@ const updateOutput = () => {
       }
       
       if (frame.trim()) {
-        frames.push(frame);
-        outputFrameTxt += `<span title="${localize(tooltip) || ""}">${frame}</span><br>`;
+        frames.push({ hex: frame, label: localize(tooltip).trim() });
       }
     });
   });
-  if (outputArea) {
-    if (outputFrameTxt.trim()) {
-      outputArea.innerHTML = outputFrameTxt;
-    } else {
-      const incompleteGroup = Object.entries(sensorConfig.value.general_params ?? {}).find(([name, candidate]) => {
-        const group = candidate as SensorParameterGroup;
-        return paramGroupChecked.value[name] && group?.required_fields_help && !requiredFieldsAreValid(group);
-      });
-      const group = incompleteGroup?.[1] as SensorParameterGroup | undefined;
-      outputArea.textContent = group?.required_fields_help ?? localize("@selectAtLeastOneMode");
-    }
+  if (frames.length === 0) {
+    const incompleteGroup = Object.entries(sensorConfig.value.general_params ?? {}).find(([name, candidate]) => {
+      const group = candidate as SensorParameterGroup;
+      return paramGroupChecked.value[name] && group?.required_fields_help && !requiredFieldsAreValid(group);
+    });
+    const group = incompleteGroup?.[1] as SensorParameterGroup | undefined;
+    outputHelp.value = group?.required_fields_help;
   }
   generatedFrames.value = frames;
-  framesAvailable.value = frames.length > 0;
   if (defaultConfigurationPreviewVisible.value || currentConfigurationPreviewVisible.value) {
     refreshConfigurationPreviews();
   }
@@ -3722,11 +3714,6 @@ onMounted(async () => {
   ble.initialize();
 
   await Promise.all([loadAvailableProducts(), loadLocalizationFiles()]);
-  const selectToStartText = localize("@selectToStart");
-  const outputArea = document.getElementById("outputArea");
-  if (outputArea) {
-    outputArea.innerHTML = selectToStartText;
-  }
 
   pageInitialized.value = true;
   if (isNativeApp) await selectNativeSensor();
@@ -3756,29 +3743,12 @@ const calculateSteps = (min: number, max: number) => {
   return roundedStep;
 };
 
-const copyFrames = () => {
-  const outputArea = document.getElementById("outputArea");
-  if (outputArea) {
-    const range = document.createRange();
-    range.selectNode(outputArea);
-    window.getSelection()?.removeAllRanges();
-    window.getSelection()?.addRange(range);
-    document.execCommand("copy");
-    window.getSelection()?.removeAllRanges();
-  }
-};
-
 const copyFramesNoSpaces = () => {
-  const outputArea = document.getElementById("outputArea");
-  if (outputArea) {
-    let text = outputArea.innerText || outputArea.textContent;
-    if (text) {
-      text = text.replace(/ /g, '');
-      navigator.clipboard.writeText(text).catch(err => {
-        console.error('Failed to copy frames:', err);
-      });
-    }
-  }
+  if (!framesAvailable.value) return;
+  const text = generatedFrames.value.map(frame => frame.hex.replace(/\s+/g, '')).join('\n');
+  navigator.clipboard.writeText(text).catch(err => {
+    console.error('Failed to copy frames:', err);
+  });
 };
 
 const transferDownlinks = () => {
@@ -3911,14 +3881,14 @@ const refreshConfigurationPreviews = () => {
   if (defaultConfigurationPreviewVisible.value) {
     try {
       defaultConfigurationPreview.value = ble
-        .getDefaultConfigurationPreview(getBlobOnlyConfigurations())
+        .getDefaultConfigurationPreview(bleConfigurationFrames.value, getBlobOnlyConfigurations())
         .join('\n');
     } catch (error: any) {
       defaultConfigurationPreview.value = error?.message ?? String(error);
     }
   }
   if (currentConfigurationPreviewVisible.value) {
-    currentConfigurationPreview.value = ble.getCurrentConfigurationPreview().join('\n');
+    currentConfigurationPreview.value = ble.getCurrentConfigurationPreview(bleConfigurationFrames.value).join('\n');
   }
 };
 
@@ -3964,6 +3934,7 @@ const sendDefaultConfigurationBle = async () => {
   configurationSendMode.value = 'default';
   try {
     const sentFrameCount = await ble.sendOutputFrames(
+      bleConfigurationFrames.value,
       debugOtaAppKeyHex.value,
       debugDevEuiHex.value,
       shouldActivateConfigurationAfterSend.value,
@@ -3985,6 +3956,7 @@ const sendCurrentConfigurationBle = async () => {
   if (developerModeEnabled.value) appFrameDebugVisible.value = true;
   try {
     const result = await ble.sendCurrentConfigurationFrames(
+      bleConfigurationFrames.value,
       debugOtaAppKeyHex.value,
       debugDevEuiHex.value,
       (sent, total) => { currentConfigurationProgress.value = { sent, total }; },
@@ -5581,15 +5553,32 @@ ul {
   color: var(--app-text);
 }
 
-#outputTitle {
-  margin-bottom: 10px;
+.configuration-output {
+  overflow-wrap: anywhere;
 }
 
-#outputArea {
-  overflow-wrap: anywhere;
-  font-size: 0.78rem;
+.configuration-frames {
+  padding: 0;
+  background: transparent;
+}
+
+.configuration-frames li {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+}
+
+.configuration-frame-hex {
+  grid-column: 2;
+  padding-block: 2px;
+  color: var(--app-text);
   font-family: 'Courier New', Courier, monospace;
-  font-weight: bold;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  line-height: 1.25;
+  user-select: text;
 }
 
 ion-range::part(pin) {
@@ -5729,10 +5718,6 @@ ion-range::part(pin)::before {
 
   .output-area {
     margin: 0;
-  }
-
-  #outputArea {
-    font-size: xx-small;
   }
 
   .language-switcher {

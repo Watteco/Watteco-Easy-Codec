@@ -2,8 +2,7 @@ import { BleClient } from '@capacitor-community/bluetooth-le';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   parseAppFrameHex,
-  readOutputConfigurationFrames,
-  readOutputFrameHexes,
+  normalizeConfigurationFrames,
   startAppRxMonitoring,
   stopAppRxMonitoring,
   takeFirstConfigurationFrames,
@@ -54,27 +53,29 @@ describe('manual application frames', () => {
 });
 
 describe('current configuration frame selection', () => {
-  it('reads separate frames even when the output is hidden in production', () => {
-    const outputArea = document.createElement('div');
-    outputArea.style.display = 'none';
-    outputArea.innerHTML = '<span>11 50 00 50 02 03</span><br><span>11 05 8004 0000 08 00</span><br><span>00</span><br>';
-
-    expect(readOutputFrameHexes(outputArea)).toEqual([
+  it('normalizes generated frames for BLE and skips invalid hex', () => {
+    const frames = normalizeConfigurationFrames([
+      { hex: '11 50 00 50 02 03', label: '' },
+      { hex: '11 05 8004 0000 08 00', label: '' },
+      { hex: '11 GG', label: 'Invalid frame' },
+      { hex: '00', label: '' },
+    ]).map(frame => frame.hex);
+    expect(frames).toEqual([
       '115000500203',
       '1105800400000800',
       '00',
     ]);
-    expect(takeFirstConfigurationFrames(readOutputFrameHexes(outputArea))).toEqual([
+    expect(takeFirstConfigurationFrames(frames)).toEqual([
       '115000500203',
       '1105800400000800',
     ]);
   });
 
   it('keeps the localized setting label attached to each frame', () => {
-    const outputArea = document.createElement('div');
-    outputArea.innerHTML = '<span title="Configures the BLE connection">11 02 0050 FB1E 41 01 00</span><br><span>00</span><br>';
-
-    const frames = readOutputConfigurationFrames(outputArea);
+    const frames = normalizeConfigurationFrames([
+      { hex: '11 02 0050 FB1E 41 01 00', label: ' Configures the BLE connection ' },
+      { hex: '00', label: '' },
+    ]);
     expect(frames).toEqual([
       { hex: '11020050FB1E410100', label: 'Configures the BLE connection' },
       { hex: '00', label: '' },

@@ -1,5 +1,5 @@
 <template>
-  <span v-if="descriptions.length" class="field-help">
+  <span v-if="descriptions.length" class="field-help" :class="{ 'field-help-compact': compact }">
     <button
       type="button"
       class="field-help-button"
@@ -8,7 +8,7 @@
       aria-haspopup="dialog"
       @click.stop="openHelp"
     >
-      <ion-icon :icon="informationCircleOutline" aria-hidden="true" />
+      <ion-icon :icon="compact ? helpCircleOutline : informationCircleOutline" aria-hidden="true" />
     </button>
     <ion-popover
       class="field-help-popover"
@@ -28,9 +28,9 @@
 <script setup lang="ts">
 import { ref, shallowRef } from 'vue';
 import { IonIcon, IonPopover } from '@ionic/vue';
-import { informationCircleOutline } from 'ionicons/icons';
+import { helpCircleOutline, informationCircleOutline } from 'ionicons/icons';
 
-defineProps<{ label: string; helpLabel: string; descriptions: string[] }>();
+defineProps<{ label: string; helpLabel: string; descriptions: string[]; compact?: boolean }>();
 const isOpen = ref(false);
 const triggerEvent = shallowRef<Event>();
 function openHelp(event: Event) {
@@ -72,6 +72,25 @@ function openHelp(event: Event) {
 }
 
 .field-help-button ion-icon { font-size: 22px; }
+
+.field-help-compact {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+}
+
+.field-help-compact .field-help-button {
+  position: static;
+  width: 100%;
+  height: 100%;
+}
+
+.field-help-compact .field-help-button ion-icon {
+  font-size: 18px;
+  transform: translateY(-1px);
+}
+
 .field-help-content { padding: 16px; color: var(--app-text, var(--ion-text-color)); }
 .field-help-content p { margin: 10px 0 0; line-height: 1.45; }
 

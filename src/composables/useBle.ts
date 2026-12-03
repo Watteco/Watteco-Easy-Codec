@@ -15,8 +15,6 @@ import {
 } from '@/utils/BLE/blob';
 import {
   readAppRx,
-  readOutputConfigurationFrames,
-  readOutputFrameHexes,
   startAppRxMonitoring,
   stopAppRxMonitoring,
   takeFirstConfigurationFrameEntries,
@@ -1795,35 +1793,24 @@ async function writeChunkWithRetries(chunk: Uint8Array) {
 }
 
 /* ================================================================== */
-/*  High-level: send frames from output area                           */
+/*  High-level: send configuration frames                             */
 /* ================================================================== */
-function getOutputFrameHexes(): string[] {
-  const outputArea = document.getElementById('outputArea');
-  if (!outputArea) return [];
-  return readOutputFrameHexes(outputArea);
-}
-
-function getOutputConfigurationFrames(): ConfigurationFrame[] {
-  const outputArea = document.getElementById('outputArea');
-  if (!outputArea) return [];
-  return readOutputConfigurationFrames(outputArea);
-}
-
 function getDefaultConfigurationPreview(
+  frames: readonly ConfigurationFrame[],
   blobOnlyConfigurations: readonly (readonly string[])[] = [],
 ): string[] {
-  const outputFrames = getOutputFrameHexes();
-  if (outputFrames.length === 0) return [];
-  const blobFrames = appendBlobOnlyConfigurations(outputFrames, blobOnlyConfigurations);
+  if (frames.length === 0) return [];
+  const blobFrames = appendBlobOnlyConfigurations(frames.map(frame => frame.hex), blobOnlyConfigurations);
   return formatConfigurationBlob(buildConfigurationBlob(blobFrames));
 }
 
-function getCurrentConfigurationPreview(): string[] {
-  return takeFirstConfigurationFrames(getOutputFrameHexes())
+function getCurrentConfigurationPreview(frames: readonly ConfigurationFrame[]): string[] {
+  return takeFirstConfigurationFrames(frames.map(frame => frame.hex))
     .map(frame => toSpacedHex(hexToBytes(frame)).toUpperCase());
 }
 
 async function sendOutputFrames(
+  frames: readonly ConfigurationFrame[],
   osaKeyHex: string,
   devEuiHex: string,
   activateAfterCommit = true,
@@ -1834,12 +1821,11 @@ async function sendOutputFrames(
     statusMessage.value = 'Not connected to a BLE device';
     return -1;
   }
-  const validFrames = getOutputFrameHexes();
-  if (validFrames.length === 0) {
+  if (frames.length === 0) {
     statusMessage.value = 'No valid frames to send';
     return 0;
   }
-  const blobFrames = appendBlobOnlyConfigurations(validFrames, blobOnlyConfigurations);
+  const blobFrames = appendBlobOnlyConfigurations(frames.map(frame => frame.hex), blobOnlyConfigurations);
   if (sending.value) return 0;
 
   sending.value = true;
@@ -1871,6 +1857,7 @@ async function sendOutputFrames(
 }
 
 async function sendCurrentConfigurationFrames(
+  frames: readonly ConfigurationFrame[],
   osaKeyHex: string,
   devEuiHex: string,
   onProgress?: (sent: number, total: number) => void,
@@ -1881,9 +1868,7 @@ async function sendCurrentConfigurationFrames(
     statusMessage.value = 'Not connected to a BLE device';
     return { state: 'not-started', total: 0, processed: 0, frames: [] };
   }
-  const currentConfigurationFrames = takeFirstConfigurationFrameEntries(
-    getOutputConfigurationFrames(),
-  );
+  const currentConfigurationFrames = takeFirstConfigurationFrameEntries(frames);
   if (currentConfigurationFrames.length === 0) {
     statusMessage.value = 'No frames found before the first configuration separator';
     return { state: 'not-started', total: 0, processed: 0, frames: [] };
