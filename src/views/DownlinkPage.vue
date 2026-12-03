@@ -61,6 +61,8 @@
                     :label="activeSensorDiagram.group.fields[field].HMI.label"
                     :value="heightReferenceValue(activeSensorDiagram.group.fields[field])"
                     @ionInput="onHeightReferenceInput($event.detail.value ?? '', activeSensorDiagram.name, field)"
+                    @ionBlur="offerHeightThresholdAdjustment(activeSensorDiagram.name, field)"
+                    @keydown.enter="offerHeightThresholdAdjustment(activeSensorDiagram.name, field, $event)"
                   />
                   <time-slider
                     v-else-if="activeSensorDiagram.group.fields[field].type === 'timeVal'"
@@ -248,7 +250,8 @@
                   :label="altoVisualFields[field].label"
                   :value="heightReferenceValue(altoVisualFields[field].param)"
                   @ionInput="onHeightReferenceInput($event.detail.value ?? '', altoVisualMode, field)"
-                  @keydown.enter="confirm"
+                  @ionBlur="offerHeightThresholdAdjustment(altoVisualMode, field)"
+                  @keydown.enter="confirm($event); offerHeightThresholdAdjustment(altoVisualMode, field, $event)"
                 />
                 <time-slider
                   v-else-if="altoVisualFields[field].param.type === 'timeVal'"
@@ -435,6 +438,8 @@
                       label-placement="stacked"
                       :value="heightReferenceValue(param)"
                       @ionInput="onHeightReferenceInput($event.detail.value ?? '', groupName, paramName)"
+                      @ionBlur="offerHeightThresholdAdjustment(groupName, paramName)"
+                      @keydown.enter="offerHeightThresholdAdjustment(groupName, paramName, $event)"
                     />
                     <template v-else-if="paramGroup.required_fields?.includes(String(paramName))">
                       <float-input
@@ -2121,7 +2126,7 @@ import { presentAuthorizationDeniedAlert } from '@/utils/authorizationAlert';
 import { appVersion } from '@/utils/appVersion';
 import { encodeTimeValueHex, formatTimeValue, timeValueToSeconds } from '@/utils/timeValue';
 import { encodeHexFrameValue } from '@/utils/configurationFrameValue';
-import { heightReferenceToCentimetres, heightThresholdRange, heightThresholdSliderRange } from '@/utils/heightThresholds';
+import { adaptHeightThresholds, heightReferenceToCentimetres, heightThresholdRange, heightThresholdSliderRange } from '@/utils/heightThresholds';
 import {
   CONFIGURATION_SECTION_NAMES,
   SAVED_CONFIGURATION_FORMAT,
@@ -3528,15 +3533,70 @@ const onAltoVisualFieldChange = (field: string, event: ParamChangeEvent) => {
   if (mode && altoVisualFields.value[field]) onParamChange(event, 'general_params', mode, field);
 };
 
+const heightBeforeEdit = new WeakMap<SensorParameter, string | undefined>();
+
 const onHeightReferenceInput = (
   input: string,
   groupName: string | number,
   paramName: string | number,
 ) => {
+  const param = sensorConfig.value?.general_params?.[groupName]?.fields?.[paramName] as SensorParameter | undefined;
+  if (!param) return;
+  if (!heightBeforeEdit.has(param)) heightBeforeEdit.set(param, param.selectedValue);
   onParamChange({
     newValue: heightReferenceToCentimetres(input),
     heightReferenceInput: input,
   }, 'general_params', groupName, paramName);
+};
+
+const offerHeightThresholdAdjustment = async (
+  groupName: string | number,
+  paramName: string | number,
+  event?: KeyboardEvent,
+) => {
+  if (event?.isComposing) return;
+  const group = sensorConfig.value?.general_params?.[groupName] as SensorParameterGroup | undefined;
+  const fields = group?.fields;
+  const config = group?.height_range;
+  const reference = fields?.[paramName];
+  if (!group || !reference || !fields || !config || !heightBeforeEdit.has(reference)) return;
+
+  const nextCm = reference.selectedValue;
+  if (!heightThresholdRange(nextCm, config.max_distance)) return;
+  const previousCm = heightBeforeEdit.get(reference);
+  heightBeforeEdit.delete(reference);
+
+  const values = Object.fromEntries(config.fields.map(name => [name, fields[name]?.selectedValue]));
+  const pairs = (group.field_relationships ?? [])
+    .filter(({ type, field1, field2 }) => type === 'lessThan' && field1 in values && field2 in values)
+    .map(({ field1, field2, margin }) => ({ low: field1, high: field2, margin: margin ?? 0.01 }));
+  const updates = Object.entries(adaptHeightThresholds(previousCm, nextCm, config.max_distance, values, pairs));
+  if (!updates.length) return;
+
+  const incomplete = updates.length < Object.values(values).filter(value => value?.trim()).length;
+  const alert = await alertController.create({
+    header: localize('@altoAdaptThresholdsTitle'),
+    message: localize(incomplete ? '@altoAdaptThresholdsPartial' : '@altoAdaptThresholdsMessage'),
+    buttons: [
+      { text: localize('@altoKeepThresholds'), role: 'cancel' },
+      { text: localize('@altoAdaptThresholds'), role: 'confirm' },
+    ],
+  });
+  await alert.present();
+  const { role } = await alert.onDidDismiss();
+  if (role !== 'confirm' || sensorConfig.value?.general_params?.[groupName] !== group ||
+      reference.selectedValue !== nextCm || heightBeforeEdit.has(reference) ||
+      Object.entries(values).some(([name, value]) => fields[name]?.selectedValue !== value)) return;
+
+  for (const [name, value] of updates) {
+    setEncodedParamValue(name, fields[name], value);
+  }
+  updateOutput();
+};
+
+const setEncodedParamValue = (paramName: string | number, param: SensorParameter, value: string) => {
+  param.selectedValue = value;
+  outputVals[paramName] = convertToHexFrameValue(value, param);
 };
 
 // Handle parameter value changes
@@ -3559,10 +3619,10 @@ const onParamChange = (
         newVal = `${event.detail.value.lower} ${event.detail.value.upper}`;
       }
       if (group.height_range?.reference_field === paramName) {
+        if (event.heightReferenceInput === undefined) heightBeforeEdit.delete(param);
         param.heightReferenceInput = event.heightReferenceInput;
       }
-      param.selectedValue = newVal;
-      outputVals[paramName] = convertToHexFrameValue(newVal, param);
+      setEncodedParamValue(paramName, param, newVal);
 
       // Check and enforce all field relationships
       enforceFieldRelationships(bigGroupName, groupName);
