@@ -11,7 +11,7 @@ function mountDiagram() {
       mode: 'height_config',
       range: { min: 292, max: 300 },
       locale: 'en-US',
-      localize: (key: string) => key,
+      localize: (key: string) => key === '@altoHeightScaleBreak' ? 'Maximum radar range of {distance}.' : key,
       fields: {
         TotalHeightCm: field('Ht', '300 m', 300),
         HeightH1: field('H1', '294 m', 294, { min: 292, max: 297.99 }),
@@ -31,10 +31,37 @@ describe('Alt’O height diagram', () => {
     const wrapper = mountDiagram();
     expect(wrapper.get('[aria-label="H2, 298 m"]').attributes('style')).toContain('top: 25%');
     expect(wrapper.get('[aria-label="AH2, 296 m"]').attributes('style')).toContain('top: 50%');
+    expect(wrapper.findAll('.height-alarm-guide').map(guide => guide.attributes('style')))
+      .toEqual(['grid-column: 4 / 5; --alarm-position: 87.5%;', 'grid-column: 4 / 6; --alarm-position: 50%;']);
     expect(wrapper.findAll('.height-tick').map(tick => tick.text())).toEqual(['300 m', '298 m', '296 m', '294 m', '292 m']);
-    expect(wrapper.get('.height-break').text()).toBe('@altoHeightScaleBreak');
+    expect(wrapper.get('.height-break').text()).toBe('Maximum radar range of 8 m.');
     expect(wrapper.get('.height-bottom').text()).toContain('0 m');
     expect(wrapper.findAll('.height-band').map(band => band.text())).toEqual(['PH310 min', 'PH220 min', 'PH130 min']);
+  });
+
+  it('pins values outside the scale to the rail ends and lets the user drag them back', async () => {
+    const wrapper = mountDiagram();
+    await wrapper.setProps({
+      fields: {
+        ...wrapper.props('fields'),
+        HeightH1: { ...field('H1', '285 m', 285, { min: 292, max: 299.99 }), invalid: true },
+        HeightH2: { ...field('H2', '310 m', 310, { min: 292.01, max: 300 }), invalid: true },
+      },
+    });
+    const low = wrapper.get('[aria-label="H1, 285 m"]');
+    const high = wrapper.get('[aria-label="H2, 310 m"]');
+    expect(low.attributes('style')).toContain('top: 100%');
+    expect(high.attributes('style')).toContain('top: 0%');
+    expect(low.classes()).toContain('height-invalid');
+    expect(high.classes()).toContain('height-invalid');
+    expect(wrapper.emitted('update:threshold')).toBeUndefined();
+
+    wrapper.get('.height-plot').element.getBoundingClientRect = () => ({ top: 100, height: 320 } as DOMRect);
+    await low.trigger('pointerdown', { pointerId: 1, button: 0, clientY: 420 });
+    await low.trigger('pointermove', { pointerId: 1, clientY: 380 });
+    expect(low.text()).toContain('293 m');
+    await low.trigger('pointerup', { pointerId: 1, clientY: 380 });
+    expect(wrapper.emitted('update:threshold')).toEqual([['HeightH1', '293']]);
   });
 
   it('previews a drag and commits once within the existing paired bounds', async () => {
@@ -116,6 +143,7 @@ describe('Alt’O distance diagram', () => {
     expect(wrapper.findAll('.height-tick').map(tick => tick.text())).toEqual(['0 m', '2 m', '4 m', '6 m', '8 m']);
     expect(wrapper.get('[aria-label="D1, 2 m"]').attributes('style')).toContain('top: 25%');
     expect(wrapper.get('[aria-label="AD2, 5 m"]').attributes('style')).toContain('top: 62.5%');
+    expect(wrapper.findAll('.height-alarm-guide')[1].attributes('style')).toContain('--alarm-position: 62.5%');
     expect(wrapper.findAll('.height-band').map(band => band.text())).toEqual(['PD110 min', 'PD220 min', 'PD330 min']);
 
     wrapper.get('.height-plot').element.getBoundingClientRect = () => ({ top: 100, height: 320 } as DOMRect);
@@ -136,8 +164,53 @@ describe('Alt’O distance diagram', () => {
     });
     const handle = wrapper.get('[aria-label="AD2, —"]');
     expect(handle.attributes('style')).toContain('top: 100%');
+    expect(wrapper.find('.height-alarm-guide').exists()).toBe(false);
     wrapper.get('.height-plot').element.getBoundingClientRect = () => ({ top: 100, height: 320 } as DOMRect);
     wrapper.get('.height-lane-unset').element.dispatchEvent(new MouseEvent('click', { bubbles: true, clientY: 110 }));
     expect(wrapper.emitted('update:threshold')).toEqual([['AlarmHigh', '1.01']]);
+  });
+});
+
+describe('Alt’O speed diagram', () => {
+  it.each([
+    ['alto_config', 'Speed1', 'Speed2', 'AlarmSpeedLow', 'AlarmSpeedHigh', 'SpeedPeriodLow', 'SpeedPeriodMed', 'SpeedPeriodHigh'],
+    ['height_config', 'WetVelocityV1', 'WetVelocityV2', 'WetVelocityLowerAlarm', 'WetVelocityUpperAlarm',
+      'WetVelocityLowerInterval', 'WetVelocityMiddleInterval', 'WetVelocityUpperInterval'],
+  ] as const)('shows a signed axis and lets a threshold cross zero in %s', async (mode, v1, v2, alarmLow, alarmHigh, pv1, pv2, pv3) => {
+    const wrapper = mountDiagram();
+    await wrapper.setProps({
+      mode,
+      speed: true,
+      range: { min: -10, max: 10 },
+      fields: {
+        [v1]: field('V1', '-4 m/h', -4, { min: -10, max: 3.99 }),
+        [v2]: field('V2', '+4 m/h', 4),
+        [alarmLow]: field('AlVL', '-2 m/h', -2),
+        [alarmHigh]: field('AlVH', '+2 m/h', 2),
+        [pv1]: field('PV1', '30 min'),
+        [pv2]: field('PV2', '20 min'),
+        [pv3]: field('PV3', '10 min'),
+      },
+    });
+    expect(wrapper.findAll('.height-tick').map(tick => tick.text()))
+      .toEqual(['+10 m/h', '+5 m/h', '0 m/h', '-5 m/h', '-10 m/h']);
+    expect(wrapper.get('.speed-zero').attributes('style')).toContain('top: 50%');
+    expect(wrapper.get('.speed-directions').attributes('style')).toContain('top: 50%');
+    expect(wrapper.findAll('.speed-directions span').map(arrow => arrow.text())).toEqual(['↑', '↓']);
+    expect(wrapper.find('.height-header').exists()).toBe(false);
+    expect(wrapper.find('.height-bottom').exists()).toBe(false);
+    const upperAlarm = wrapper.findAll('.height-alarm .height-handle')
+      .find(handle => handle.attributes('aria-label') === 'AlVH, +2 m/h');
+    expect(upperAlarm?.attributes('style')).toContain('top: 40%');
+    expect(wrapper.findAll('.height-alarm-guide')[1].attributes('style')).toContain('--alarm-position: 40%');
+    expect(wrapper.findAll('.height-band').map(band => band.text())).toEqual(['PV310 min', 'PV220 min', 'PV130 min']);
+
+    wrapper.get('.height-plot').element.getBoundingClientRect = () => ({ top: 100, height: 320 } as DOMRect);
+    const handle = wrapper.get('[aria-label="V1, -4 m/h"]');
+    await handle.trigger('pointerdown', { pointerId: 1, button: 0, clientY: 324 });
+    await handle.trigger('pointermove', { pointerId: 1, clientY: 244 });
+    expect(handle.text()).toContain('+1 m/h');
+    await handle.trigger('pointerup', { pointerId: 1, clientY: 244 });
+    expect(wrapper.emitted('update:threshold')).toEqual([[v1, '1']]);
   });
 });

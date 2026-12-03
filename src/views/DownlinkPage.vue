@@ -225,6 +225,7 @@
             :active-mode="altoVisualMode"
             :fields="altoVisualFields"
             :range="altoVisualRange"
+            :speed-range="altoSpeedRange"
             :locale="currentLanguage.replace('_', '-')"
             :localize="localize"
             @update:mode="onAltoVisualModeChange"
@@ -2057,7 +2058,7 @@ import SliderInput from '@/components/Slider.vue';
 import TextInput from '@/components/TextInput.vue';
 import SensorImage from '@/components/SensorImage.vue';
 import AltoVisualConfiguration from '@/components/AltoVisualConfiguration.vue';
-import { altoVisualLayout, altoVisualModes, type AltoVisualMode } from '@/utils/altoVisualLayout';
+import { altoVisualLayout, altoVisualModes, altoVisualSpeedLayout, type AltoVisualMode } from '@/utils/altoVisualLayout';
 import SensorMobileNavigation from '@/components/sensor/SensorMobileNavigation.vue';
 import axios from 'axios';
 import LanguageSwitcher from '@/components/LanguageSwitcher.vue';
@@ -2544,13 +2545,33 @@ const distanceDiagramFields = new Set<string>([
   ...Object.values(altoVisualLayout.alto_config.alarms).map(([field]) => field),
 ]);
 
-const distanceDiagramBounds = computed(() => {
-  const range = altoVisualRange.value;
+const altoSpeedRange = computed(() => {
+  const mode = altoVisualMode.value;
+  if (!mode) return undefined;
+  const { cadence } = altoVisualSpeedLayout[mode];
+  const fields = sensorConfig.value.general_params[mode].fields;
+  const min = Number(fields[cadence[3][0]].min_value);
+  const max = Number(fields[cadence[1][0]].max_value);
+  return Number.isFinite(min) && Number.isFinite(max) && min < max ? { min, max } : undefined;
+});
+
+const altoDiagramBounds = computed(() => {
+  const mode = altoVisualMode.value;
   const bounds: Record<string, { min: number; max: number }> = {};
-  if (altoVisualMode.value !== 'alto_config' || !range) return bounds;
-  const group = sensorConfig.value.general_params.alto_config as SensorParameterGroup;
+  if (!mode) return bounds;
+  const speed = altoVisualSpeedLayout[mode];
+  const speedFields = new Set<string>([
+    speed.cadence[1][0], speed.cadence[3][0], ...Object.values(speed.alarms).map(([field]) => field),
+  ]);
+  const group = sensorConfig.value.general_params[mode] as SensorParameterGroup;
   for (const { type, field1, field2, margin = 0.01 } of group.field_relationships ?? []) {
-    if (type !== 'lessThan' || !distanceDiagramFields.has(field1) || !distanceDiagramFields.has(field2)) continue;
+    if (type !== 'lessThan') continue;
+    const range = speedFields.has(field1) && speedFields.has(field2)
+      ? altoSpeedRange.value
+      : mode === 'alto_config' && distanceDiagramFields.has(field1) && distanceDiagramFields.has(field2)
+        ? altoVisualRange.value
+        : undefined;
+    if (!range) continue;
     bounds[field1] = heightThresholdSliderRange(range, true, group.fields?.[field2]?.selectedValue, margin);
     bounds[field2] = heightThresholdSliderRange(range, false, group.fields?.[field1]?.selectedValue, margin);
   }
@@ -2581,7 +2602,7 @@ const altoVisualFields = computed(() => {
     const checked = param.type === 'bool' ? isTrueFlag(raw) : undefined;
     const isReference = group.height_range?.reference_field === name;
     const numericValue = Number(raw) / (isReference ? 100 : 1);
-    const bounds = mode === 'height_config' ? heightSliderRanges.value[mode]?.[name] : distanceDiagramBounds.value[name];
+    const bounds = heightSliderRanges.value[mode]?.[name] ?? altoDiagramBounds.value[name];
     const slider = param.type === 'float' ? generalFloatSliderProps(param, mode, name, bounds) : undefined;
     const disabled = slider?.disabled ?? false;
     const invalid = !disabled && (!raw || (isReference && !heightRanges.value[mode]) ||
@@ -2592,7 +2613,10 @@ const altoVisualFields = computed(() => {
         value = formatTimeValue(raw);
       } else {
         const unit = label.match(/\((m|m\/h|deg)\)$/)?.[1];
-        const formatted = new Intl.NumberFormat(locale, { maximumFractionDigits: isReference ? 2 : slider?.precision ?? 0 }).format(numericValue);
+        const formatted = new Intl.NumberFormat(locale, {
+          maximumFractionDigits: isReference ? 2 : slider?.precision ?? 0,
+          signDisplay: unit === 'm/h' && bounds ? 'exceptZero' : 'auto',
+        }).format(numericValue);
         value = unit === 'deg' ? `${formatted}°` : unit ? `${formatted} ${unit}` : formatted;
       }
     }

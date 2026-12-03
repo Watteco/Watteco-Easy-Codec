@@ -454,7 +454,7 @@
             "fields": {
                 "TotalHeightCm": {
                     "type": "hex2",
-                    "default_value": "",
+                    "default_value": "800",
                     "min_value": "1",
                     "max_value": "65535",
                     "HMI": {
@@ -465,7 +465,7 @@
                 },
                 "HeightH1": {
                     "type": "float",
-                    "default_value": "",
+                    "default_value": "5",
                     "min_value": "0",
                     "max_value": "655.35",
                     "precision": 2,
@@ -478,7 +478,7 @@
                 },
                 "HeightH2": {
                     "type": "float",
-                    "default_value": "",
+                    "default_value": "6.5",
                     "min_value": "0",
                     "max_value": "655.35",
                     "precision": 2,
@@ -578,7 +578,7 @@
                 },
                 "HeightLowerAlarm": {
                     "type": "float",
-                    "default_value": "",
+                    "default_value": "4.5",
                     "min_value": "0",
                     "max_value": "655.35",
                     "precision": 2,
@@ -591,7 +591,7 @@
                 },
                 "HeightUpperAlarm": {
                     "type": "float",
-                    "default_value": "",
+                    "default_value": "7",
                     "min_value": "0",
                     "max_value": "655.35",
                     "precision": 2,
@@ -860,11 +860,7 @@
                 "@cfgCommentAltoDevDistanceReports"
             ],
             [
-                "71 02 000C 8005 21 (TotalHeightCm)",
-                "@cfgCommentAltoDevHeightWriteHt"
-            ],
-            [
-                "11 50 0050 F2 1D 05 01 000003FF 0000007F (HeightH1) (HeightH2) (HeightHysteresis) (HeightOccurrences) (HeightLowInterval) (HeightMedInterval) (HeightHighInterval)",
+                "11 50 0050 F2 1F 05 01 000403FF 0001007F (HeightH1) (HeightH2) (HeightHysteresis) (HeightOccurrences) (HeightLowInterval) (HeightMedInterval) (HeightHighInterval) (TotalHeightCm)",
                 "@cfgCommentAltoDevHeightConfig"
             ],
             [

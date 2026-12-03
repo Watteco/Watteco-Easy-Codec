@@ -464,7 +464,7 @@
             "fields": {
                 "TotalHeightCm": {
                     "type": "hex2",
-                    "default_value": "",
+                    "default_value": "800",
                     "min_value": "1",
                     "max_value": "65535",
                     "HMI": {
@@ -475,7 +475,7 @@
                 },
                 "HeightH1": {
                     "type": "float",
-                    "default_value": "",
+                    "default_value": "5",
                     "min_value": "0",
                     "max_value": "655.35",
                     "precision": 2,
@@ -488,7 +488,7 @@
                 },
                 "HeightH2": {
                     "type": "float",
-                    "default_value": "",
+                    "default_value": "6.5",
                     "min_value": "0",
                     "max_value": "655.35",
                     "precision": 2,
@@ -588,7 +588,7 @@
                 },
                 "HeightLowerAlarm": {
                     "type": "float",
-                    "default_value": "",
+                    "default_value": "4.5",
                     "min_value": "0",
                     "max_value": "655.35",
                     "precision": 2,
@@ -601,7 +601,7 @@
                 },
                 "HeightUpperAlarm": {
                     "type": "float",
-                    "default_value": "",
+                    "default_value": "7",
                     "min_value": "0",
                     "max_value": "655.35",
                     "precision": 2,
@@ -863,8 +863,7 @@
         "cfg_block": [
             ["11 50 0050 F2 1D 05 00 000003FF 0000007F (Distance1) (Distance2) (DistanceHysteresis) (DistanceOccurrences) (PeriodLow) (PeriodMed) (PeriodHigh)", "@cfgCommentAltoDistance"],
             ["11 50 0050 F2 29 05 00 0003FC00 0000FF90 (PeriodLow) (BatchDistanceResolution) (BatchMagnitudeResolution) (AlarmLow) (AlarmHigh) (AlarmDistanceHysteresis) (AlarmDistanceOccurrences) (PeriodAngle) (AlarmAngle) (AlarmAngleHysteresis)", "@cfgCommentAltoDevDistanceReports"],
-            ["71 02 000C 8005 21 (TotalHeightCm)", "@cfgCommentAltoDevHeightWriteHt"],
-            ["11 50 0050 F2 1D 05 01 000003FF 0000007F (HeightH1) (HeightH2) (HeightHysteresis) (HeightOccurrences) (HeightLowInterval) (HeightMedInterval) (HeightHighInterval)", "@cfgCommentAltoDevHeightConfig"],
+            ["11 50 0050 F2 1F 05 01 000403FF 0001007F (HeightH1) (HeightH2) (HeightHysteresis) (HeightOccurrences) (HeightLowInterval) (HeightMedInterval) (HeightHighInterval) (TotalHeightCm)", "@cfgCommentAltoDevHeightConfig"],
             ["11 50 0050 F2 29 05 01 0003FC00 0000FFC0 (HeightHighInterval) (WetLevelBatchResolution) (WetMagnitudeBatchResolution) (HeightLowerAlarm) (HeightUpperAlarm) (WetLevelAlarmGap) (WetLevelAlarmCount) (WetTiltInterval) (WetTiltThreshold) (WetTiltGap)", "@cfgCommentAltoDevHeightReports"],
             ["11 50 0050 F2 2A 04 02 00001EFF (Speed1) (Speed2) (SpeedHysteresis) (SpeedOccurrences) (SpeedPeriodLow) (SpeedPeriodMed) (SpeedPeriodHigh) (BatchSpeedResolution) (AlarmSpeedLow) (AlarmSpeedHigh) (AlarmSpeedHysteresis) (AlarmSpeedOccurrences)", "@cfgCommentAltoSpeed"],
             ["11 50 0050 F2 2A 04 02 00001EFF (WetVelocityV1) (WetVelocityV2) (WetVelocityGap) (WetVelocityCount) (WetVelocityLowerInterval) (WetVelocityMiddleInterval) (WetVelocityUpperInterval) (WetVelocityBatchResolution) (WetVelocityLowerAlarm) (WetVelocityUpperAlarm) (WetVelocityAlarmGap) (WetVelocityAlarmCount)", "@cfgCommentAltoSpeed"]

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import altoIhm from "../../public/config/50-70-236-451-Alt'o-IHM.json";
 import altoDev from "../../public/config/50-70-236-999-Alt'o-Dev.json";
-import { altoVisualLayout, altoVisualModes } from './altoVisualLayout';
+import { altoVisualLayout, altoVisualModes, altoVisualSpeedLayout } from './altoVisualLayout';
 import { getProductConfigurationFile } from './productMeasurements';
 
 describe('Alt’O IHM', () => {
@@ -14,9 +14,12 @@ describe('Alt’O IHM', () => {
 
   it.each(altoVisualModes)('exposes every %s setting once and uses the Dev field definitions', (mode) => {
     const layout = altoVisualLayout[mode];
+    const speed = altoVisualSpeedLayout[mode];
     const fieldNames = [
       ...layout.cadence.map(([field]) => field),
       ...Object.values(layout.alarms).map(([field]) => field),
+      ...speed.cadence.map(([field]) => field),
+      ...Object.values(speed.alarms).map(([field]) => field),
       ...layout.panels.flatMap(([, fields]) => [...fields]),
       ...(layout.reference ? [layout.reference] : []),
     ];

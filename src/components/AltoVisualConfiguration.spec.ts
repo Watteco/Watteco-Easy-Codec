@@ -9,6 +9,7 @@ function mountDiagram() {
     props: {
       activeMode: 'alto_config',
       range: { min: 0, max: 8 },
+      speedRange: { min: -10, max: 10 },
       fields: {
         Distance1: field('Distance threshold', '1.5 m'),
         PeriodLow: field('Low period', '0h10'),
@@ -59,16 +60,61 @@ describe('Alt’O visual configuration', () => {
     expect(wrapper.get('.editor').text()).toBe('BatchDistanceResolution');
   });
 
-  it('updates the speed switch inline and retains its help', async () => {
+  it.each([
+    ['alto_config', 'DistanceSpeedEnabled'],
+    ['height_config', 'HeightSpeedEnabled'],
+  ] as const)('updates the speed switch from the closed panel in %s', async (activeMode, field) => {
     const wrapper = mountDiagram();
-    const row = wrapper.get('.alto-setting-toggle');
+    await wrapper.setProps({
+      activeMode,
+      fields: { [field]: wrapper.props('fields').DistanceSpeedEnabled },
+    });
+    const row = wrapper.get('.alto-panel-tools');
+    const details = wrapper.get('.alto-panel-with-tools details');
     const toggle = row.getComponent({ name: 'IonToggle' });
+    expect(details.attributes('open')).toBeUndefined();
+    expect(details.findComponent({ name: 'IonToggle' }).exists()).toBe(false);
     expect(toggle.props('checked')).toBe(false);
     expect(row.getComponent({ name: 'ConfigurationFieldHelp' }).props('descriptions')).toEqual(['Rate of change']);
+    await toggle.trigger('click');
     toggle.vm.$emit('ionChange', { detail: { checked: true } });
     await wrapper.vm.$nextTick();
-    expect(wrapper.emitted('update:toggle')).toEqual([['DistanceSpeedEnabled', true]]);
+    expect(wrapper.emitted('update:toggle')).toEqual([[field, true]]);
+    expect(details.attributes('open')).toBeUndefined();
     expect(wrapper.getComponent({ name: 'IonPopover' }).props('isOpen')).toBe(false);
+  });
+
+  it('enables speed on expansion while leaving the switch and collapse independent', async () => {
+    const wrapper = mountDiagram();
+    const details = wrapper.get<HTMLDetailsElement>('.alto-panel-with-tools details');
+    const clickTitle = async () => {
+      const toggled = new Promise(resolve => details.element.addEventListener('toggle', resolve, { once: true }));
+      await details.get('summary').trigger('click');
+      await toggled;
+    };
+
+    await clickTitle();
+    expect(details.element.open).toBe(true);
+    expect(wrapper.emitted('update:toggle')).toEqual([['DistanceSpeedEnabled', true]]);
+
+    const toggle = wrapper.getComponent({ name: 'IonToggle' });
+    toggle.vm.$emit('ionChange', { detail: { checked: false } });
+    expect(details.element.open).toBe(true);
+    await clickTitle();
+    expect(details.element.open).toBe(false);
+    expect(wrapper.emitted('update:toggle')).toEqual([['DistanceSpeedEnabled', true], ['DistanceSpeedEnabled', false]]);
+  });
+
+  it('shows the signed diagram in the speed panel when enabled', async () => {
+    const wrapper = mountDiagram();
+    expect(wrapper.find('.speed-diagram').exists()).toBe(false);
+    await wrapper.setProps({
+      fields: {
+        ...wrapper.props('fields'),
+        DistanceSpeedEnabled: { ...wrapper.props('fields').DistanceSpeedEnabled, checked: true },
+      },
+    });
+    expect(wrapper.find('.alto-panel-with-tools .speed-diagram .speed-zero').exists()).toBe(true);
   });
 
   it('focuses Ht once its popover is presented', async () => {

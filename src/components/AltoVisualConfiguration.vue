@@ -31,34 +31,47 @@
       />
 
       <div class="alto-panels">
-        <details v-for="[title, keys] in layout.panels" :key="title" class="alto-panel">
-          <summary>{{ localize(title) }}</summary>
-          <div class="alto-panel-fields">
-            <template v-for="key in keys.filter(key => fields[key])" :key="key">
-              <div v-if="fields[key].checked !== undefined" class="alto-setting alto-setting-toggle">
-                <ion-toggle
-                  label-placement="start"
-                  justify="space-between"
-                  :checked="fields[key].checked"
-                  @ionChange="emit('update:toggle', key, $event.detail.checked)"
-                >{{ fields[key].label }}</ion-toggle>
-                <configuration-field-help
-                  v-if="fields[key].description"
-                  :label="fields[key].label"
-                  :help-label="localize('@configurationFieldHelp')"
-                  :descriptions="[fields[key].description]"
-                />
-              </div>
+        <div v-for="{ title, keys, toggle } in panels" :key="title" class="alto-panel"
+          :class="{ 'alto-panel-with-tools': toggle }">
+          <details @toggle="onPanelToggle(toggle, $event)">
+            <summary>{{ localize(title) }}</summary>
+            <alto-level-diagram
+              v-if="title === '@altoVisualSpeed' && activeMode && speedRange && toggle && fields[toggle].checked"
+              :key="activeMode"
+              class="alto-speed-diagram"
+              :mode="activeMode"
+              :fields="fields"
+              :range="speedRange"
+              :locale="locale"
+              :localize="localize"
+              speed
+              @edit="openEditor"
+              @update:threshold="(field, value) => emit('update:threshold', field, value)"
+            />
+            <div v-if="keys.length" class="alto-panel-fields">
               <button
-                v-else
+                v-for="key in keys"
+                :key="key"
                 type="button"
                 class="alto-setting"
                 :aria-label="fieldLabel(fields[key])"
                 @click="openEditor(key, $event)"
               ><span>{{ fields[key].label }}</span><strong>{{ fields[key].value }}</strong></button>
-            </template>
+            </div>
+          </details>
+          <div v-if="toggle" class="alto-panel-tools">
+            <ion-toggle
+              :checked="fields[toggle].checked"
+              @ionChange="emit('update:toggle', toggle, $event.detail.checked)"
+            >{{ fields[toggle].label }}</ion-toggle>
+            <configuration-field-help
+              v-if="fields[toggle].description"
+              :label="fields[toggle].label"
+              :help-label="localize('@configurationFieldHelp')"
+              :descriptions="[fields[toggle].description]"
+            />
           </div>
-        </details>
+        </div>
       </div>
     </div>
 
@@ -103,6 +116,7 @@ const props = withDefaults(defineProps<{
   activeMode: AltoVisualMode | null;
   fields: Record<string, Field>;
   range?: Range;
+  speedRange?: Range;
   locale?: string;
   localize: (key: string) => string;
 }>(), { locale: 'en-US' });
@@ -114,6 +128,17 @@ const emit = defineEmits<{
 }>();
 
 const layout = computed(() => props.activeMode ? altoVisualLayout[props.activeMode] : undefined);
+const panels = computed(() => layout.value?.panels.map(([title, keys]) => {
+  const visible = keys.filter(key => props.fields[key]);
+  const toggle = visible.find(key => props.fields[key].checked !== undefined);
+  return { title, toggle, keys: visible.filter(key => key !== toggle) };
+}) ?? []);
+
+const onPanelToggle = (field: string | undefined, event: Event) => {
+  if (field && props.fields[field]?.checked === false && (event.currentTarget as HTMLDetailsElement).open) {
+    emit('update:toggle', field, true);
+  }
+};
 
 const fieldLabel = (field: Field) => `${field.label}, ${field.value}`;
 const editingField = ref('');
@@ -214,9 +239,28 @@ watch(() => props.activeMode, () => { editorOpen.value = false; });
 }
 
 .alto-panels { display: grid; gap: 8px; }
-.alto-panel { border: 1px solid var(--app-border-strong); border-radius: 10px; }
-.alto-panel summary { padding: 13px; font-weight: 650; cursor: pointer; }
+.alto-panel { position: relative; border: 1px solid var(--app-border-strong); border-radius: 10px; }
+.alto-panel summary { min-height: 44px; padding: 13px; font-weight: 650; cursor: pointer; }
+.alto-panel-with-tools summary { padding-inline-end: 105px; }
+.alto-panel-tools {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 9px;
+  display: flex;
+  align-items: center;
+  height: 44px;
+  gap: 7px;
+}
+.alto-panel-tools ion-toggle::part(label) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.alto-panel-tools :deep(.field-help) { align-self: center; }
 .alto-panel-fields { padding: 0 10px 8px; }
+.alto-speed-diagram { border-top: 1px solid var(--app-border); }
 
 .alto-setting {
   width: 100%;
@@ -230,9 +274,6 @@ watch(() => props.activeMode, () => { editorOpen.value = false; });
 }
 
 .alto-setting strong { white-space: nowrap; }
-.alto-setting-toggle { cursor: default; }
-.alto-setting-toggle ion-toggle { flex: 1; min-width: 0; font-size: inherit; }
-.alto-setting-toggle ion-toggle::part(label) { white-space: normal; }
 .alto-visual button:focus-visible { outline: 2px solid var(--ion-color-primary); outline-offset: 2px; }
 .alto-editor-popover { --width: min(340px, calc(100vw - 24px)); }
 .alto-editor { padding: 14px; }
