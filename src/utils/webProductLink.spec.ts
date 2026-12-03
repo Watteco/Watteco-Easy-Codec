@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  EASY_CODEC_DOWNLINKS_MESSAGE_TYPE,
   EASY_CODEC_SELECTION_MESSAGE_TYPE,
   buildWebConfigurationShareUrl,
+  createEasyCodecDownlinksMessage,
   createEasyCodecSelectionMessage,
   findProductByLinkIdentifier,
+  getDownlinkEmbeddingOrigin,
   getEmbeddingParentOrigin,
   getProductLinkIdentifier,
   listWebProducts,
@@ -67,6 +70,30 @@ describe('webProductLink', () => {
       .toBe('http://localhost:5173');
     expect(getEmbeddingParentOrigin('javascript:alert(1)')).toBeNull();
     expect(getEmbeddingParentOrigin('not a URL')).toBeNull();
+  });
+
+  it('only enables downlink transfer in an opted-in iframe with a parent origin', () => {
+    const referrer = 'http://127.0.0.1:8123/';
+    expect(getDownlinkEmbeddingOrigin('downlinks', true, referrer)).toBe('http://127.0.0.1:8123');
+    expect(getDownlinkEmbeddingOrigin(undefined, true, referrer)).toBeNull();
+    expect(getDownlinkEmbeddingOrigin('downlinks', false, referrer)).toBeNull();
+    expect(getDownlinkEmbeddingOrigin('downlinks', true, '')).toBeNull();
+  });
+
+  it('builds the downlink message in frame order without whitespace', () => {
+    expect(createEasyCodecDownlinksMessage("50-70-236-451-Alt'o-IHM", ['71 02 000C', '11 50 0050 f2'])).toEqual({
+      type: EASY_CODEC_DOWNLINKS_MESSAGE_TYPE,
+      sensor: "50-70-236-451-Alt'o-IHM",
+      port: 125,
+      frames: ['7102000C', '11500050F2'],
+    });
+  });
+
+  it('blocks empty or partially invalid sequences without dropping frames', () => {
+    expect(createEasyCodecDownlinksMessage('alto', [])).toBeNull();
+    expect(createEasyCodecDownlinksMessage('alto', ['7102', '(Ht)'])).toBeNull();
+    expect(createEasyCodecDownlinksMessage('alto', ['7102', 'f'])).toBeNull();
+    expect(createEasyCodecDownlinksMessage('alto', [' '])).toBeNull();
   });
 
   it('uses the Lora portal even when the iframe only receives its origin', () => {

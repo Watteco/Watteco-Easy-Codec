@@ -1,6 +1,8 @@
 export const WEB_SENSOR_QUERY_KEY = 'sensor';
 export const WEB_PREVIEW_QUERY_KEY = 'preview';
+export const WEB_EMBED_QUERY_KEY = 'embed';
 export const EASY_CODEC_SELECTION_MESSAGE_TYPE = 'watteco.easy-codec.selection';
+export const EASY_CODEC_DOWNLINKS_MESSAGE_TYPE = 'watteco.easy-codec.downlinks';
 
 export type LinkableProduct = {
   file: string;
@@ -18,6 +20,13 @@ export type EasyCodecSelectionMessage = {
   type: typeof EASY_CODEC_SELECTION_MESSAGE_TYPE;
   sensor: string;
   configuration?: string;
+};
+
+export type EasyCodecDownlinksMessage = {
+  type: typeof EASY_CODEC_DOWNLINKS_MESSAGE_TYPE;
+  sensor: string;
+  port: 125;
+  frames: string[];
 };
 
 // Keep the public identifier strategy in one place. It currently follows the
@@ -47,6 +56,16 @@ export const createEasyCodecSelectionMessage = (
   ...(configuration !== undefined ? { configuration: configuration ?? '' } : {}),
 });
 
+export const createEasyCodecDownlinksMessage = (
+  sensor: string,
+  frames: readonly string[],
+): EasyCodecDownlinksMessage | null => {
+  if (!sensor || !frames.length) return null;
+  const hexFrames = frames.map(frame => frame.replace(/\s/g, ''));
+  if (hexFrames.some(frame => !/^(?:[0-9A-Fa-f]{2})+$/.test(frame))) return null;
+  return { type: EASY_CODEC_DOWNLINKS_MESSAGE_TYPE, sensor, port: 125, frames: hexFrames.map(frame => frame.toUpperCase()) };
+};
+
 export const getEmbeddingParentOrigin = (referrer: string): string | null => {
   if (!referrer) return null;
 
@@ -57,6 +76,9 @@ export const getEmbeddingParentOrigin = (referrer: string): string | null => {
     return null;
   }
 };
+
+export const getDownlinkEmbeddingOrigin = (embed: unknown, isFramed: boolean, referrer: string): string | null =>
+  embed === 'downlinks' && isFramed ? getEmbeddingParentOrigin(referrer) : null;
 
 export const buildWebConfigurationShareUrl = (
   currentUrl: string,

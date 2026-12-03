@@ -78,6 +78,7 @@
     "cfgCommentPullOut": "Configures pullout detection",
     "cfgCommentBLEConfig": "Configures the BLE connection",
     "copyFrames": "Copy all frames to clipboard",
+    "transferDownlinks": "Transfer frames",
     "copyFrame": "Copy",
     "copyFrameNoSpaces": "Copy without spaces",
     "settings": "Settings",

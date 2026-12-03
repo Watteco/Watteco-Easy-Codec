@@ -1725,8 +1725,11 @@
         <ion-label v-if="!ble.isNative.value" id="outputTitle">{{ localize("@port125") }}</ion-label>
         <ion-label id="outputArea" v-show="!bleHideInProd">  </ion-label>
 
-        <!-- Web: copy to clipboard (unchanged behavior) -->
-        <ion-button v-if="framesAvailable && !ble.isNative.value" @click="copyFramesNoSpaces" class="half-width">{{ localize("@copyFrames") }}</ion-button>
+        <template v-if="framesAvailable && !ble.isNative.value">
+          <ion-button v-if="embeddedDownlinkOrigin" :disabled="!embeddedDownlinks || sensorConfigLoading"
+            class="half-width" @click="transferDownlinks">{{ localize('@transferDownlinks') }}</ion-button>
+          <ion-button v-else @click="copyFramesNoSpaces" class="half-width">{{ localize("@copyFrames") }}</ion-button>
+        </template>
 
         <!-- Native: BLE send (connection managed by BleConnectPage) -->
         <div v-if="ble.isNative.value" class="ble-panel">
@@ -2070,11 +2073,14 @@ import { useDeveloperMode } from '@/composables/useDeveloperMode';
 import type { LanguageCode, Translations } from '@/types/localization';
 import { getProductConfigurationFile, getProductDisplayName } from '@/utils/productMeasurements';
 import {
+  WEB_EMBED_QUERY_KEY,
   WEB_PREVIEW_QUERY_KEY,
   WEB_SENSOR_QUERY_KEY,
   buildWebConfigurationShareUrl,
+  createEasyCodecDownlinksMessage,
   createEasyCodecSelectionMessage,
   findProductByLinkIdentifier,
+  getDownlinkEmbeddingOrigin,
   getEmbeddingParentOrigin,
   getProductLinkIdentifier,
   isPreviewProduct,
@@ -2369,6 +2375,14 @@ const outputVals: Record<string, string> = {}; // Output values derived from par
 const paramGroupList: Record<string, any> = {}; // List of parameter groups
 const currentErrors: never[] = []; // Tracks current errors
 const framesAvailable = ref(false);
+const generatedFrames = ref<string[]>([]);
+const embeddedDownlinkOrigin = computed(() => {
+  if (isNativeApp || typeof window === 'undefined') return null;
+  return getDownlinkEmbeddingOrigin(route.query[WEB_EMBED_QUERY_KEY], window.parent !== window, document.referrer);
+});
+const embeddedDownlinks = computed(() => embeddedDownlinkOrigin.value
+  ? createEasyCodecDownlinksMessage(selectedSensor.value, generatedFrames.value)
+  : null);
 const configurationSendMode = ref<'default' | 'current' | null>(null);
 const configurationSendConfirmationMode = ref<'default' | 'current' | null>(null);
 const currentConfigurationProgress = ref({ sent: 0, total: 0 });
@@ -3212,6 +3226,7 @@ const initParams = () => {
 // Update the output display with the generated frames
 const updateOutput = () => {
   let outputFrameTxt = "";
+  const frames: string[] = [];
   if (configurationSendMode.value === null) currentConfigurationSendResult.value = null;
   
   const outputArea = document.getElementById("outputArea");
@@ -3219,6 +3234,7 @@ const updateOutput = () => {
     if (outputArea) {
       outputArea.innerHTML = localize("@selectAtLeastOneMode");
     }
+    generatedFrames.value = [];
     framesAvailable.value = false;
     return;
   }
@@ -3293,6 +3309,7 @@ const updateOutput = () => {
       }
       
       if (frame.trim()) {
+        frames.push(frame);
         outputFrameTxt += `<span title="${localize(tooltip) || ""}">${frame}</span><br>`;
       }
     });
@@ -3309,7 +3326,8 @@ const updateOutput = () => {
       outputArea.textContent = group?.required_fields_help ?? localize("@selectAtLeastOneMode");
     }
   }
-  framesAvailable.value = outputFrameTxt.trim() !== "";
+  generatedFrames.value = frames;
+  framesAvailable.value = frames.length > 0;
   if (defaultConfigurationPreviewVisible.value || currentConfigurationPreviewVisible.value) {
     refreshConfigurationPreviews();
   }
@@ -3685,6 +3703,13 @@ const copyFramesNoSpaces = () => {
       });
     }
   }
+};
+
+const transferDownlinks = () => {
+  const origin = embeddedDownlinkOrigin.value;
+  const message = embeddedDownlinks.value;
+  if (!origin || !message || sensorConfigLoading.value) return;
+  window.parent.postMessage(message, origin);
 };
 
 const configurationFailureResults = computed(() => (
