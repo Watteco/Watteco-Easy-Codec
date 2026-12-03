@@ -14,14 +14,26 @@ function isThemeMode(value: string | null): value is ThemeMode {
   return value === 'off' || value === 'on' || value === 'system';
 }
 
-function readStoredThemeMode(): ThemeMode {
-  if (typeof localStorage === 'undefined') return 'off';
+function readStoredThemeMode(): ThemeMode | undefined {
+  try {
+    const storedValue = localStorage.getItem(STORAGE_KEY);
+    if (isThemeMode(storedValue)) return storedValue;
 
-  const storedValue = localStorage.getItem(STORAGE_KEY);
-  if (isThemeMode(storedValue)) return storedValue;
+    // Support preferences saved by versions where dark mode was a boolean.
+    if (storedValue === 'true') return 'on';
+    if (storedValue === 'false') return 'off';
+  } catch {
+    // An iframe may lack access to local storage.
+  }
+  return undefined;
+}
 
-  // Support preferences saved by versions where dark mode was a boolean.
-  return storedValue === 'true' ? 'on' : 'off';
+function readIframeThemeMode(): ThemeMode | undefined {
+  if (typeof window === 'undefined' || window.parent === window) return undefined;
+  const theme = new URLSearchParams(window.location.search).get('theme');
+  if (theme === 'dark') return 'on';
+  if (theme === 'light') return 'off';
+  return undefined;
 }
 
 function applyTheme(enabled: boolean) {
@@ -65,15 +77,17 @@ function applyThemeMode(mode: ThemeMode) {
 }
 
 export function initializeTheme() {
-  themeModeState.value = readStoredThemeMode();
+  themeModeState.value = readStoredThemeMode() ?? readIframeThemeMode() ?? 'off';
   applyThemeMode(themeModeState.value);
 }
 
 export function useTheme() {
   const setThemeMode = (mode: ThemeMode) => {
     themeModeState.value = mode;
-    if (typeof localStorage !== 'undefined') {
+    try {
       localStorage.setItem(STORAGE_KEY, mode);
+    } catch {
+      // Apply the user's choice for the current page even without storage access.
     }
     applyThemeMode(mode);
   };

@@ -4,6 +4,7 @@ import { initializeTheme, useTheme } from '@/composables/useTheme';
 describe('useTheme', () => {
   beforeEach(() => {
     vi.unstubAllGlobals();
+    window.history.replaceState(null, '', '/');
     localStorage.clear();
     document.documentElement.classList.remove('ion-palette-dark');
     useTheme().setDarkMode(false);
@@ -38,6 +39,52 @@ describe('useTheme', () => {
     expect(useTheme().themeMode.value).toBe('off');
     expect(useTheme().isDarkMode.value).toBe(false);
     expect(document.documentElement.style.colorScheme).toBe('light');
+  });
+
+  it.each([['dark', 'on'], ['light', 'off'], ['invalid', 'off']] as const)(
+    'uses the iframe default %s without saving it as a user preference',
+    (theme, expectedMode) => {
+      vi.stubGlobal('parent', {});
+      window.history.replaceState(null, '', `?theme=${theme}`);
+
+      initializeTheme();
+
+      expect(useTheme().themeMode.value).toBe(expectedMode);
+      expect(localStorage.getItem('easycodec.darkMode')).toBeNull();
+    },
+  );
+
+  it('ignores the iframe default on a standalone page', () => {
+    window.history.replaceState(null, '', '?theme=dark');
+    initializeTheme();
+    expect(useTheme().themeMode.value).toBe('off');
+  });
+
+  it.each([['off', 'dark', 'off'], ['false', 'dark', 'off'], ['on', 'light', 'on'], ['system', 'dark', 'system']] as const)(
+    'keeps the saved preference %s ahead of the iframe default %s',
+    (storedMode, theme, expectedMode) => {
+      vi.stubGlobal('parent', {});
+      window.history.replaceState(null, '', `?theme=${theme}`);
+      localStorage.setItem('easycodec.darkMode', storedMode);
+
+      initializeTheme();
+
+      expect(useTheme().themeMode.value).toBe(expectedMode);
+    },
+  );
+
+  it('applies the iframe default and new user choices when storage is blocked', () => {
+    vi.stubGlobal('parent', {});
+    vi.stubGlobal('localStorage', {
+      getItem() { throw new DOMException('Storage blocked', 'SecurityError'); },
+      setItem() { throw new DOMException('Storage blocked', 'SecurityError'); },
+    });
+    window.history.replaceState(null, '', '?theme=dark');
+
+    initializeTheme();
+    expect(useTheme().themeMode.value).toBe('on');
+    useTheme().setDarkMode(false);
+    expect(useTheme().themeMode.value).toBe('off');
   });
 
   it('follows changes to the system theme', () => {
