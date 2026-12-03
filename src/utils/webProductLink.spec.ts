@@ -5,6 +5,7 @@ import {
   buildWebConfigurationShareUrl,
   createEasyCodecDownlinksMessage,
   createEasyCodecSelectionMessage,
+  findFixedIframeProduct,
   findProductByLinkIdentifier,
   getDownlinkEmbeddingOrigin,
   getEmbeddingParentOrigin,
@@ -78,6 +79,22 @@ describe('webProductLink', () => {
     expect(getDownlinkEmbeddingOrigin(undefined, true, referrer)).toBeNull();
     expect(getDownlinkEmbeddingOrigin('downlinks', false, referrer)).toBeNull();
     expect(getDownlinkEmbeddingOrigin('downlinks', true, '')).toBeNull();
+  });
+
+  it('only fixes a known sensor when explicitly requested inside an iframe', () => {
+    const sensor = products[0].file;
+    expect(findFixedIframeProduct(products, '1', sensor, true)).toEqual(products[0]);
+    expect(findFixedIframeProduct(products, undefined, sensor, true)).toBeNull();
+    expect(findFixedIframeProduct(products, '1', sensor, false)).toBeNull();
+    expect(findFixedIframeProduct(products, '1', 'unknown', true)).toBeNull();
+    expect(findFixedIframeProduct(products, '1', [sensor], true)).toBeNull();
+  });
+
+  it('respects the preview catalogue when fixing the iframe sensor', () => {
+    const preview = { file: "50-70-236-451-Alt'o-IHM", category: 'PREVIEW' };
+    const catalog = [...products, preview];
+    expect(findFixedIframeProduct(listWebProducts(catalog, false), '1', preview.file, true)).toBeNull();
+    expect(findFixedIframeProduct(listWebProducts(catalog, true), '1', preview.file, true)).toEqual(preview);
   });
 
   it('builds the downlink message in frame order without whitespace', () => {

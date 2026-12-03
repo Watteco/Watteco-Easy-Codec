@@ -22,7 +22,7 @@
         <ion-card v-if="!ble.isNative.value || sensorImage" id="sensor-card">
           <ion-card-content class="sensor-select">
             <ion-select
-                v-if="!ble.isNative.value"
+                v-if="!ble.isNative.value && !fixedIframeProduct"
                 class="always-flip"
                 interface="popover"
                 :label="localize('@sensor')"
@@ -40,6 +40,7 @@
                 </ion-select-option>
               </template>
             </ion-select>
+            <ion-label v-else-if="fixedIframeProduct" class="fixed-sensor-label">{{ fixedIframeProduct.name }}</ion-label>
 
             <sensor-image 
               v-if="sensorImage" 
@@ -2074,11 +2075,13 @@ import type { LanguageCode, Translations } from '@/types/localization';
 import { getProductConfigurationFile, getProductDisplayName } from '@/utils/productMeasurements';
 import {
   WEB_EMBED_QUERY_KEY,
+  WEB_FIXED_SENSOR_QUERY_KEY,
   WEB_PREVIEW_QUERY_KEY,
   WEB_SENSOR_QUERY_KEY,
   buildWebConfigurationShareUrl,
   createEasyCodecDownlinksMessage,
   createEasyCodecSelectionMessage,
+  findFixedIframeProduct,
   findProductByLinkIdentifier,
   getDownlinkEmbeddingOrigin,
   getEmbeddingParentOrigin,
@@ -2240,6 +2243,7 @@ const languages = ref<Record<LanguageCode, Translations>>(createBundledTranslati
 
 const { developerModeEnabled } = useDeveloperMode();
 const isNativeApp = Capacitor.isNativePlatform();
+const isWebIframe = !isNativeApp && typeof window !== 'undefined' && window.parent !== window;
 const bleHideInProd = computed(() => (
   isNativeApp && !developerModeEnabled.value
 ));
@@ -2324,6 +2328,12 @@ const showPreviewProducts = computed(() => route.query[WEB_PREVIEW_QUERY_KEY] ==
 const availableProducts = computed(() => (
   isNativeApp ? catalogProducts.value : listWebProducts(catalogProducts.value, showPreviewProducts.value)
 ));
+const fixedIframeProduct = computed(() => findFixedIframeProduct(
+  availableProducts.value,
+  route.query[WEB_FIXED_SENSOR_QUERY_KEY],
+  route.query[WEB_SENSOR_QUERY_KEY],
+  isWebIframe,
+));
 const categorizedProducts = computed<Record<string, Product[]>>(() => {
   const categories: Record<string, Product[]> = {};
   availableProducts.value.forEach(product => {
@@ -2377,8 +2387,8 @@ const currentErrors: never[] = []; // Tracks current errors
 const framesAvailable = ref(false);
 const generatedFrames = ref<string[]>([]);
 const embeddedDownlinkOrigin = computed(() => {
-  if (isNativeApp || typeof window === 'undefined') return null;
-  return getDownlinkEmbeddingOrigin(route.query[WEB_EMBED_QUERY_KEY], window.parent !== window, document.referrer);
+  if (!isWebIframe) return null;
+  return getDownlinkEmbeddingOrigin(route.query[WEB_EMBED_QUERY_KEY], isWebIframe, document.referrer);
 });
 const embeddedDownlinks = computed(() => embeddedDownlinkOrigin.value
   ? createEasyCodecDownlinksMessage(selectedSensor.value, generatedFrames.value)
@@ -2957,20 +2967,23 @@ const selectWebSensorFromRoute = async (): Promise<void> => {
   }
 
   const token = readSharedConfigurationToken(route.hash);
-  if (token) {
+  if (token && !fixedIframeProduct.value) {
     await applySharedConfigurationFromRoute(token);
     return;
   }
 
   const identifier = readProductLinkIdentifier(route.query[WEB_SENSOR_QUERY_KEY]);
   const product = findProductByLinkIdentifier(availableProducts.value, identifier);
-  if (product && !(selectedSensor.value === product.file && sensorConfig.value)) {
+  if (!product) return;
+  if (selectedSensor.value !== product.file || !sensorConfig.value) {
     const requestedPath = route.fullPath;
     const loaded = await loadSensorConfig(product.file);
-    if (loaded && route.fullPath === requestedPath) {
+    if (!loaded || route.fullPath !== requestedPath) return;
+    if (!token) {
       await publishWebProductSelection(product.file, true);
     }
   }
+  if (token) await applySharedConfigurationFromRoute(token);
 };
 
 const selectNativeSensor = async (productReference = ble.productReference.value) => {
@@ -2991,7 +3004,7 @@ watch(ble.productReference, (productReference) => {
 });
 
 watch(
-  [showPreviewProducts, () => route.query[WEB_SENSOR_QUERY_KEY], () => route.hash],
+  [showPreviewProducts, () => route.query[WEB_SENSOR_QUERY_KEY], () => route.query[WEB_FIXED_SENSOR_QUERY_KEY], () => route.hash],
   () => void selectWebSensorFromRoute(),
 );
 
@@ -3076,14 +3089,17 @@ const initializeStates = (config: SensorStateConfig) => {
 
 // Load configuration for a specific sensor
 const loadSensorConfig = async (sensorFile: string) => {
-  if (!isNativeApp && !findProductByLinkIdentifier(availableProducts.value, sensorFile)) return false;
+  const canLoad = () => isNativeApp || (
+    (!fixedIframeProduct.value || fixedIframeProduct.value.file === sensorFile) &&
+    Boolean(findProductByLinkIdentifier(availableProducts.value, sensorFile))
+  );
+  if (!canLoad()) return false;
   const loadSequence = ++sensorConfigLoadSequence;
   sensorConfigLoading.value = true;
 
   try {
     const response = await axios.get(`${import.meta.env.BASE_URL}config/${sensorFile}.json` + generateCacheBuster());
-    if (loadSequence !== sensorConfigLoadSequence) return false;
-    if (!isNativeApp && !findProductByLinkIdentifier(availableProducts.value, sensorFile)) return false;
+    if (loadSequence !== sensorConfigLoadSequence || !canLoad()) return false;
 
     // Prepare the next configuration before touching the rendered state. Vue then
     // applies the reset and replacement in the same render cycle, avoiding a blank page.
@@ -4408,7 +4424,7 @@ const applySharedConfigurationFromRoute = async (token: string): Promise<void> =
     availableProducts.value,
     shared.product.configurationFile,
   );
-  if (!product) {
+  if (!product || (fixedIframeProduct.value && fixedIframeProduct.value.file !== product.file)) {
     await presentSavedConfigurationToast(localize('@sharedConfigurationInvalid'), 'danger');
     return;
   }
@@ -5058,6 +5074,11 @@ ion-content {
   align-items: center;
   gap: 10px;
   padding: 12px 18px;
+}
+
+.fixed-sensor-label {
+  padding: 8px 14px;
+  font-weight: 650;
 }
 
 .alto-editor-help {

@@ -1,6 +1,7 @@
 export const WEB_SENSOR_QUERY_KEY = 'sensor';
 export const WEB_PREVIEW_QUERY_KEY = 'preview';
 export const WEB_EMBED_QUERY_KEY = 'embed';
+export const WEB_FIXED_SENSOR_QUERY_KEY = 'fixedSensor';
 export const EASY_CODEC_SELECTION_MESSAGE_TYPE = 'watteco.easy-codec.selection';
 export const EASY_CODEC_DOWNLINKS_MESSAGE_TYPE = 'watteco.easy-codec.downlinks';
 
@@ -46,6 +47,15 @@ export const findProductByLinkIdentifier = <Product extends LinkableProduct>(
   if (!identifier) return null;
   return products.find(product => getProductLinkIdentifier(product) === identifier) ?? null;
 };
+
+export const findFixedIframeProduct = <Product extends LinkableProduct>(
+  products: Product[],
+  fixedSensor: unknown,
+  sensor: unknown,
+  isFramed: boolean,
+): Product | null => fixedSensor === '1' && isFramed
+  ? findProductByLinkIdentifier(products, readProductLinkIdentifier(sensor))
+  : null;
 
 export const createEasyCodecSelectionMessage = (
   sensor: string,
