@@ -9,7 +9,11 @@ function initialLanguage(): LanguageCode {
     const stored = localStorage.getItem(STORAGE_KEY);
     if (stored && isLanguageCode(stored)) return stored;
   } catch {
-    // Fall back to the browser language when storage is unavailable.
+    // An iframe may lack access to local storage.
+  }
+  if (typeof window !== 'undefined' && window.parent !== window) {
+    const iframeLanguage = new URLSearchParams(window.location.search).get('lang');
+    if (iframeLanguage && isLanguageCode(iframeLanguage)) return iframeLanguage;
   }
   const browserLanguage = navigator.language?.split('-')[0];
   return isLanguageCode(browserLanguage) ? browserLanguage : 'en';
