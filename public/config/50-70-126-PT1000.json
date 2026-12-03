@@ -29,7 +29,6 @@
         },
         "cfg_block": [
             ["11 50 00 50 02 03(removeCurrentConfig)", "@cfgCommentRemoveConfig"],
-            ["11 05 04 02 90 01 41 10 3A 76 B2 79 39 60 A2 64 33 A1 2E BF 46 1c 40 00","@cfgCommentCTNConfiguration"],
             ["11 05 8004 0000 08 (confirmed)", "@cfgCommentConfirmed"]
         ]
     },
