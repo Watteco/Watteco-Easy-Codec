@@ -36,7 +36,8 @@ describe('Alt’O height diagram', () => {
     expect(wrapper.findAll('.height-tick').map(tick => tick.text())).toEqual(['300 m', '298 m', '296 m', '294 m', '292 m']);
     expect(wrapper.get('.height-break').text()).toBe('Maximum radar range of 8 m.');
     expect(wrapper.get('.height-bottom').text()).toContain('0 m');
-    expect(wrapper.findAll('.height-band').map(band => band.text())).toEqual(['PH310 min', 'PH220 min', 'PH130 min']);
+    expect(wrapper.findAll('.height-period-rail .height-period').map(period => period.text()))
+      .toEqual(['PH310 min', 'PH220 min', 'PH130 min']);
   });
 
   it('pins values outside the scale to the rail ends and lets the user drag them back', async () => {
@@ -73,7 +74,10 @@ describe('Alt’O height diagram', () => {
     await handle.trigger('pointermove', { pointerId: 1, clientY: 110 });
     expect(handle.text()).toContain('297.99 m');
     expect(wrapper.emitted('update:threshold')).toBeUndefined();
-    expect(wrapper.get('.height-detached').text()).toContain('PH2');
+    const period = wrapper.get('.height-period-rail [aria-label="PH2, 20 min"]');
+    expect(period.classes()).toContain('height-period-linked');
+    expect(period.element.nextElementSibling?.classList.contains('height-period-link')).toBe(true);
+    expect(wrapper.find('.height-detached').exists()).toBe(false);
     await handle.trigger('pointerup', { pointerId: 1, clientY: 110 });
     expect(wrapper.emitted('update:threshold')).toEqual([['HeightH1', '297.99']]);
     handle.element.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
@@ -144,7 +148,8 @@ describe('Alt’O distance diagram', () => {
     expect(wrapper.get('[aria-label="D1, 2 m"]').attributes('style')).toContain('top: 25%');
     expect(wrapper.get('[aria-label="AD2, 5 m"]').attributes('style')).toContain('top: 62.5%');
     expect(wrapper.findAll('.height-alarm-guide')[1].attributes('style')).toContain('--alarm-position: 62.5%');
-    expect(wrapper.findAll('.height-band').map(band => band.text())).toEqual(['PD110 min', 'PD220 min', 'PD330 min']);
+    expect(wrapper.findAll('.height-period-rail .height-period').map(period => period.text()))
+      .toEqual(['PD110 min', 'PD220 min', 'PD330 min']);
 
     wrapper.get('.height-plot').element.getBoundingClientRect = () => ({ top: 100, height: 320 } as DOMRect);
     const handle = wrapper.get('[aria-label="D1, 2 m"]');
@@ -153,6 +158,27 @@ describe('Alt’O distance diagram', () => {
     expect(handle.text()).toContain('5.99 m');
     await handle.trigger('pointerup', { pointerId: 1, clientY: 390 });
     expect(wrapper.emitted('update:threshold')).toEqual([['Distance1', '5.99']]);
+  });
+
+  it('keeps a compact, editable period inside a narrow distance band', async () => {
+    const wrapper = mountDiagram();
+    await wrapper.setProps({
+      mode: 'alto_config',
+      range: { min: 0, max: 8 },
+      fields: {
+        Distance1: field('D1', '1.45 m', 1.45),
+        Distance2: field('D2', '2.24 m', 2.24),
+        PeriodLow: field('PD1', '10 min'),
+        PeriodMed: field('PD2', '20 min'),
+        PeriodHigh: field('PD3', '30 min'),
+      },
+    });
+    const period = wrapper.get('.height-period-rail [aria-label="PD2, 20 min"]');
+    expect(period.classes()).toContain('height-period-compact');
+    expect(period.classes()).not.toContain('height-period-linked');
+    expect(wrapper.find('.height-detached').exists()).toBe(false);
+    await period.trigger('click');
+    expect(wrapper.emitted('edit')?.[0][0]).toBe('PeriodMed');
   });
 
   it('allows initial placement from the bottom of a distance rail', async () => {
@@ -203,7 +229,8 @@ describe('Alt’O speed diagram', () => {
       .find(handle => handle.attributes('aria-label') === 'AlVH, +2 m/h');
     expect(upperAlarm?.attributes('style')).toContain('top: 40%');
     expect(wrapper.findAll('.height-alarm-guide')[1].attributes('style')).toContain('--alarm-position: 40%');
-    expect(wrapper.findAll('.height-band').map(band => band.text())).toEqual(['PV310 min', 'PV220 min', 'PV130 min']);
+    expect(wrapper.findAll('.height-period-rail .height-period').map(period => period.text()))
+      .toEqual(['PV310 min', 'PV220 min', 'PV130 min']);
 
     wrapper.get('.height-plot').element.getBoundingClientRect = () => ({ top: 100, height: 320 } as DOMRect);
     const handle = wrapper.get('[aria-label="V1, -4 m/h"]');

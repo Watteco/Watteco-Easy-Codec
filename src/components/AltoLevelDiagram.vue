@@ -19,12 +19,21 @@
         <div ref="plot" class="height-grid height-plot">
           <div class="height-bands">
             <div v-for="band in bands" :key="band.field" class="height-band"
-              :style="{ top: `${band.top}%`, height: `${band.size}%` }">
-              <button v-if="band.size >= minBandSize" type="button" class="height-period"
-                :aria-label="fieldLabel(band.field)" @click="emit('edit', band.field, $event)">
-                <strong>{{ band.caption }}</strong><span>{{ fields[band.field].value }}</span>
+              :style="{ top: `${band.top}%`, height: `${band.size}%` }"></div>
+          </div>
+          <div class="height-period-rail">
+            <template v-for="period in periodLabels" :key="period.field">
+              <button type="button" class="height-period"
+                :class="{ 'height-period-compact': period.compact, 'height-period-linked': period.linked }"
+                :style="{ top: `${period.top}%`, height: `${period.height}%` }"
+                :aria-label="fieldLabel(period.field)" @click="emit('edit', period.field, $event)">
+                <strong>{{ period.caption }}</strong><span>{{ fields[period.field].value }}</span>
               </button>
-            </div>
+              <div v-if="period.linked" class="height-period-link" aria-hidden="true"
+                :style="{ '--band-center': `${period.anchor}%`, '--label-center': `${period.top + period.height / 2}%` }">
+                <span></span>
+              </div>
+            </template>
           </div>
           <div v-if="speed && range.min < 0 && range.max > 0" class="speed-zero" aria-hidden="true"
             :style="{ top: `${position(0, range)}%` }"></div>
@@ -116,7 +125,8 @@ const periods = computed(() => {
   const { cadence } = layout.value;
   return [cadence[0], cadence[2], cadence[4]].map(([field, caption]) => ({ field, caption }));
 });
-const minBandSize = 15;
+const standardBandSize = 15;
+const periodGap = 1.25;
 const plot = ref<HTMLElement>();
 const drag = ref<{ field: string; id: number; start: number; value: number; offset: number; moved: boolean }>();
 let suppressClick = false;
@@ -176,8 +186,23 @@ const bands = computed(() => {
   const edges = [0, upperEdge, lowerEdge, 100];
   return periods.value.map((period, index) => ({ ...period, top: edges[index], size: edges[index + 1] - edges[index] }));
 });
+const periodLabels = computed(() => {
+  const labels = bands.value.filter(band => props.fields[band.field]).map(band => {
+    const compact = band.size < standardBandSize;
+    return { ...band, compact, height: compact ? 9 : 13, anchor: band.top + band.size / 2 };
+  });
+  let remaining = labels.reduce((height, label) => height + label.height + periodGap, -periodGap);
+  let nextTop = 0;
+  return labels.map(label => {
+    const ideal = label.anchor - label.height / 2;
+    const top = Math.max(nextTop, Math.min(ideal, 100 - remaining));
+    nextTop = top + label.height + periodGap;
+    remaining -= label.height + periodGap;
+    return { ...label, top, linked: label.size < label.height || Math.abs(top - ideal) > 0.01 };
+  });
+});
 const detachedPeriods = computed(() => periods.value.filter(period => props.fields[period.field] &&
-  !bands.value.some(band => band.field === period.field && band.size >= minBandSize)));
+  !periodLabels.value.some(label => label.field === period.field)));
 
 const heightAt = (field: string, clientY: number) => {
   const range = props.range;
@@ -267,19 +292,57 @@ watch(() => props.range, () => { drag.value = undefined; });
 .height-headings span:nth-child(3) { grid-column: 5 / span 2; }
 .height-plot { position: relative; height: 320px; margin-block: 24px; }
 .speed-zero { position: absolute; inset-inline: 0; border-top: 1px solid #5da7bf; pointer-events: none; }
-.height-bands, .height-lane, .height-scale, .height-alarm-guide { position: relative; grid-row: 1; }
+.height-bands, .height-period-rail, .height-lane, .height-scale, .height-alarm-guide { position: relative; grid-row: 1; }
 .height-bands { grid-column: 1 / span 3; }
 .height-band {
   position: absolute;
   inset-inline: 0;
-  display: grid;
-  align-items: center;
-  justify-items: start;
   background: rgba(37, 132, 103, .12);
   border-block-start: 1px solid #548f7f;
 }
 .height-band:nth-child(even) { background: rgba(37, 132, 103, .22); }
-.height-band > .height-period { width: max(44px, calc((100% - 6px) / 3)); }
+.height-period-rail { grid-column: 1; z-index: 1; pointer-events: none; }
+.height-period-rail > .height-period {
+  position: absolute;
+  inset-inline-start: 0;
+  width: 100%;
+  min-height: 0;
+  pointer-events: auto;
+}
+.height-period-rail > .height-period-compact {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  column-gap: 4px;
+  padding: 1px;
+  line-height: 1.05;
+}
+.height-period-compact span { white-space: nowrap; }
+.height-period-rail > .height-period-linked { width: calc(100% - 8px); }
+.height-period-link { position: absolute; inset-block: 0; inset-inline-end: 0; width: 8px; color: #387563; }
+.height-period-link::before, .height-period-link::after { position: absolute; content: ''; }
+.height-period-link::before {
+  inset-block-start: min(var(--band-center), var(--label-center));
+  inset-inline-end: 2px;
+  height: calc(max(var(--band-center), var(--label-center)) - min(var(--band-center), var(--label-center)));
+  border-inline-end: 1px solid;
+}
+.height-period-link::after {
+  inset-block-start: var(--label-center);
+  inset-inline: 0 2px;
+  border-block-start: 1px solid;
+}
+.height-period-link span {
+  position: absolute;
+  inset-block-start: var(--band-center);
+  inset-inline-end: 1px;
+  width: 4px;
+  height: 4px;
+  transform: translateY(-50%);
+  border-radius: 50%;
+  background: currentColor;
+}
 .height-lane { border-inline-start: 1px dashed #548f7f; }
 .height-lane.height-alarm { border-color: var(--ion-color-primary-shade); }
 .height-alarm-guide, .height-alarm-connected::before { pointer-events: none; }
